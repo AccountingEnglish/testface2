@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#8E1728">
+  <title>4択クイズ</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;500;700;800&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="../css/theme.css">
+  <link rel="stylesheet" href="../css/base.css">
+  <link rel="stylesheet" href="../css/components.css">
+
+  <style>
+    .learn-progress {
+      padding: var(--space-3) var(--space-4);
+      background-color: var(--color-bg);
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .learn-progress__header {
+      display: flex;
+      justify-content: space-between;
+      font-size: var(--font-size-xs);
+      color: var(--color-text-sub);
+      margin-bottom: var(--space-2);
+    }
+
+    .quiz-question {
+      padding: var(--space-6) var(--space-4) var(--space-5);
+      text-align: center;
+    }
+
+    .quiz-question__label {
+      font-size: var(--font-size-sm);
+      color: var(--color-text-sub);
+      margin-bottom: var(--space-4);
+    }
+
+    .quiz-question__word {
+      font-size: var(--font-size-xxl);
+      font-weight: 800;
+      color: var(--color-text);
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      margin-bottom: var(--space-3);
+      word-break: break-word;
+    }
+
+    .quiz-question__meta {
+      display: flex;
+      justify-content: center;
+      gap: var(--space-2);
+    }
+
+    .quiz-options {
+      padding: 0 var(--space-4);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+    }
+
+    .quiz-option {
+      width: 100%;
+      padding: var(--space-4) var(--space-5);
+      background-color: var(--color-bg-elevated);
+      border: 1.5px solid var(--color-border);
+      border-radius: var(--radius-md);
+      font-size: var(--font-size-base);
+      font-weight: 500;
+      color: var(--color-text);
+      cursor: pointer;
+      font-family: var(--font-base);
+      text-align: left;
+      transition: all var(--transition-fast);
+      min-height: 56px;
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+    }
+
+    .quiz-option__number {
+      flex-shrink: 0;
+      width: 28px;
+      height: 28px;
+      border-radius: var(--radius-full);
+      background-color: var(--color-bg);
+      border: 1.5px solid var(--color-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: var(--font-size-sm);
+      font-weight: 700;
+      color: var(--color-text-sub);
+    }
+
+    .quiz-option:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    .quiz-option:disabled {
+      cursor: not-allowed;
+    }
+
+    .quiz-option--correct {
+      background-color: var(--color-success-light);
+      border-color: var(--color-success);
+      color: var(--color-success);
+      font-weight: 700;
+    }
+
+    .quiz-option--correct .quiz-option__number {
+      background-color: var(--color-success);
+      border-color: var(--color-success);
+      color: white;
+    }
+
+    .quiz-option--incorrect {
+      background-color: var(--color-error-light);
+      border-color: var(--color-error);
+      color: var(--color-error);
+    }
+
+    .quiz-option--incorrect .quiz-option__number {
+      background-color: var(--color-error);
+      border-color: var(--color-error);
+      color: white;
+    }
+
+    .quiz-option--dimmed {
+      opacity: 0.4;
+    }
+
+    .quiz-feedback {
+      margin: var(--space-5) var(--space-4) 0;
+      padding: var(--space-4);
+      border-radius: var(--radius-md);
+      display: none;
+    }
+
+    .quiz-feedback--show {
+      display: block;
+    }
+
+    .quiz-feedback--correct {
+      background-color: var(--color-success-light);
+      border: 1px solid var(--color-success);
+      color: var(--color-success);
+    }
+
+    .quiz-feedback--incorrect {
+      background-color: var(--color-warning-light);
+      border: 1px solid var(--color-warning);
+      color: var(--color-warning);
+    }
+
+    .quiz-feedback__title {
+      font-size: var(--font-size-md);
+      font-weight: 800;
+      margin-bottom: var(--space-2);
+    }
+
+    .quiz-feedback__detail {
+      font-size: var(--font-size-sm);
+      color: var(--color-text);
+      line-height: 1.6;
+    }
+
+    .quiz-feedback__detail strong {
+      color: var(--color-primary);
+      font-weight: 700;
+    }
+
+    .next-action {
+      position: sticky;
+      bottom: 0;
+      background-color: var(--color-bg);
+      padding: var(--space-4);
+      margin-top: var(--space-5);
+      display: none;
+    }
+
+    .next-action--show {
+      display: block;
+    }
+
+    .completion {
+      padding: var(--space-7) var(--space-4);
+      text-align: center;
+    }
+
+    .completion__icon {
+      font-size: 64px;
+      margin-bottom: var(--space-3);
+    }
+
+    .completion__title {
+      font-size: var(--font-size-lg);
+      font-weight: 800;
+      margin-bottom: var(--space-2);
+      color: var(--color-text);
+    }
+
+    .completion__score {
+      font-size: var(--font-size-xl);
+      font-weight: 800;
+      color: var(--color-primary);
+      margin: var(--space-3) 0;
+    }
+
+    .completion__desc {
+      font-size: var(--font-size-sm);
+      color: var(--color-text-sub);
+      margin-bottom: var(--space-5);
+    }
+
+    .completion__actions {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+      max-width: 320px;
+      margin: 0 auto;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <main class="main-content" id="mainContent">
+
+      <header class="app-header">
+        <button class="app-header__back" onclick="confirmExit()">‹</button>
+        <h1 class="app-header__title">4択クイズ</h1>
+      </header>
+
+      <div class="learn-progress">
+        <div class="learn-progress__header">
+          <span><span id="currentNum">0</span> / <span id="totalNum">0</span></span>
+          <span>正解 <span id="correctNum">0</span> / 不正解 <span id="incorrectNum">0</span></span>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-bar__fill" id="progressBar" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <div id="quizArea">
+        <div class="quiz-question">
+          <p class="quiz-question__label">この英単語の意味は？</p>
+          <h2 class="quiz-question__word" id="questionWord">読み込み中...</h2>
+          <div class="quiz-question__meta" id="questionMeta"></div>
+        </div>
+
+        <div class="quiz-options" id="optionsArea"></div>
+
+        <div class="quiz-feedback" id="feedback"></div>
+
+        <div class="next-action" id="nextAction">
+          <button class="btn btn--primary btn--block btn--lg" id="nextBtn">次の問題へ</button>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <script src="../js/storage.js"></script>
+  <script src="../js/words.js"></script>
+  <script src="../js/progress.js"></script>
+  <script src="../js/ui.js"></script>
+  <script src="../js/learn-quiz.js"></script>
+</body>
+</html>

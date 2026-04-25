@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#8E1728">
+  <title>スペル並べ</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;500;700;800&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="../css/theme.css">
+  <link rel="stylesheet" href="../css/base.css">
+  <link rel="stylesheet" href="../css/components.css">
+
+  <style>
+    .learn-progress {
+      padding: var(--space-3) var(--space-4);
+      background-color: var(--color-bg);
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .learn-progress__header {
+      display: flex;
+      justify-content: space-between;
+      font-size: var(--font-size-xs);
+      color: var(--color-text-sub);
+      margin-bottom: var(--space-2);
+    }
+
+    .input-question {
+      padding: var(--space-5) var(--space-4) var(--space-3);
+      text-align: center;
+    }
+
+    .input-question__label {
+      font-size: var(--font-size-sm);
+      color: var(--color-text-sub);
+      margin-bottom: var(--space-3);
+    }
+
+    .input-question__japanese {
+      font-size: var(--font-size-xl);
+      font-weight: 800;
+      color: var(--color-primary);
+      margin-bottom: var(--space-3);
+      letter-spacing: -0.01em;
+      word-break: break-word;
+    }
+
+    .input-question__meta {
+      display: flex;
+      justify-content: center;
+      gap: var(--space-2);
+      margin-bottom: var(--space-2);
+    }
+
+    .input-question__hint {
+      font-size: var(--font-size-xs);
+      color: var(--color-text-mute);
+    }
+
+    .input-area {
+      margin: var(--space-4) var(--space-4);
+      min-height: 80px;
+      background-color: var(--color-bg-elevated);
+      border-radius: var(--radius-md);
+      border: 2px dashed var(--color-border-strong);
+      padding: var(--space-3);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+      justify-content: center;
+      font-size: var(--font-size-md);
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      transition: all var(--transition-fast);
+    }
+
+    .input-area--filled {
+      border-style: solid;
+      border-color: var(--color-primary);
+      background-color: var(--color-primary-50);
+    }
+
+    .input-area--correct {
+      border-color: var(--color-success);
+      background-color: var(--color-success-light);
+    }
+
+    .input-area--incorrect {
+      border-color: var(--color-error);
+      background-color: var(--color-error-light);
+    }
+
+    .input-slot {
+      display: inline-block;
+      min-width: 24px;
+      height: 36px;
+      border-bottom: 2px solid var(--color-border-strong);
+      text-align: center;
+      line-height: 36px;
+      color: var(--color-text);
+      font-weight: 700;
+      padding: 0 4px;
+      transition: all var(--transition-fast);
+    }
+
+    .input-slot--filled {
+      border-bottom-color: var(--color-primary);
+      color: var(--color-primary);
+    }
+
+    .input-area--correct .input-slot--filled {
+      border-bottom-color: var(--color-success);
+      color: var(--color-success);
+    }
+
+    .input-area--incorrect .input-slot--filled {
+      border-bottom-color: var(--color-error);
+      color: var(--color-error);
+    }
+
+    .input-slot--space {
+      min-width: 12px;
+      border-bottom: none;
+    }
+
+    .input-controls {
+      padding: 0 var(--space-4);
+      display: flex;
+      justify-content: center;
+      gap: var(--space-3);
+      margin-bottom: var(--space-4);
+    }
+
+    .input-control-btn {
+      padding: var(--space-2) var(--space-4);
+      background-color: var(--color-bg-elevated);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-full);
+      font-size: var(--font-size-xs);
+      color: var(--color-text-sub);
+      cursor: pointer;
+      font-family: var(--font-base);
+    }
+
+    .input-control-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .letter-palette {
+      padding: var(--space-3) var(--space-4) var(--space-5);
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: var(--space-2);
+    }
+
+    .letter-tile {
+      aspect-ratio: 1;
+      background-color: var(--color-bg-elevated);
+      border: 1.5px solid var(--color-border);
+      border-radius: var(--radius-md);
+      font-size: var(--font-size-md);
+      font-weight: 800;
+      color: var(--color-text);
+      cursor: pointer;
+      font-family: var(--font-base);
+      transition: all var(--transition-fast);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .letter-tile:active:not(:disabled) {
+      background-color: var(--color-primary);
+      color: white;
+      border-color: var(--color-primary);
+      transform: scale(0.94);
+    }
+
+    .letter-tile--used {
+      opacity: 0.3;
+      pointer-events: none;
+    }
+
+    .letter-tile--space {
+      font-size: var(--font-size-xs);
+      color: var(--color-text-sub);
+    }
+
+    .check-action {
+      position: sticky;
+      bottom: 0;
+      background-color: var(--color-bg);
+      padding: var(--space-4);
+      border-top: 1px solid var(--color-border);
+    }
+
+    .check-action__hint {
+      text-align: center;
+      font-size: var(--font-size-xs);
+      color: var(--color-text-mute);
+      margin-bottom: var(--space-3);
+    }
+
+    .quiz-feedback {
+      margin: var(--space-4) var(--space-4) 0;
+      padding: var(--space-4);
+      border-radius: var(--radius-md);
+      display: none;
+    }
+
+    .quiz-feedback--show { display: block; }
+
+    .quiz-feedback--correct {
+      background-color: var(--color-success-light);
+      border: 1px solid var(--color-success);
+      color: var(--color-success);
+    }
+
+    .quiz-feedback--incorrect {
+      background-color: var(--color-warning-light);
+      border: 1px solid var(--color-warning);
+      color: var(--color-warning);
+    }
+
+    .quiz-feedback__title {
+      font-size: var(--font-size-md);
+      font-weight: 800;
+      margin-bottom: var(--space-2);
+    }
+
+    .quiz-feedback__detail {
+      font-size: var(--font-size-sm);
+      color: var(--color-text);
+      line-height: 1.6;
+    }
+
+    .completion {
+      padding: var(--space-7) var(--space-4);
+      text-align: center;
+    }
+
+    .completion__icon {
+      font-size: 64px;
+      margin-bottom: var(--space-3);
+    }
+
+    .completion__title {
+      font-size: var(--font-size-lg);
+      font-weight: 800;
+      margin-bottom: var(--space-2);
+    }
+
+    .completion__score {
+      font-size: var(--font-size-xl);
+      font-weight: 800;
+      color: var(--color-primary);
+      margin: var(--space-3) 0;
+    }
+
+    .completion__desc {
+      font-size: var(--font-size-sm);
+      color: var(--color-text-sub);
+      margin-bottom: var(--space-5);
+    }
+
+    .completion__actions {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+      max-width: 320px;
+      margin: 0 auto;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <main class="main-content" id="mainContent">
+
+      <header class="app-header">
+        <button class="app-header__back" onclick="confirmExit()">‹</button>
+        <h1 class="app-header__title">スペル並べ</h1>
+      </header>
+
+      <div class="learn-progress">
+        <div class="learn-progress__header">
+          <span><span id="currentNum">0</span> / <span id="totalNum">0</span></span>
+          <span>正解 <span id="correctNum">0</span> / 不正解 <span id="incorrectNum">0</span></span>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-bar__fill" id="progressBar" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <div id="learnArea">
+        <div class="input-question">
+          <p class="input-question__label">この日本語訳に対応する英単語は？</p>
+          <h2 class="input-question__japanese" id="questionJapanese">読み込み中...</h2>
+          <div class="input-question__meta" id="questionMeta"></div>
+          <p class="input-question__hint" id="questionHint"></p>
+        </div>
+
+        <div class="input-area" id="inputArea"></div>
+
+        <div class="input-controls">
+          <button class="input-control-btn" id="backspaceBtn">⌫ 1文字削除</button>
+          <button class="input-control-btn" id="clearBtn">↺ クリア</button>
+        </div>
+
+        <div class="letter-palette" id="letterPalette"></div>
+
+        <div class="quiz-feedback" id="feedback"></div>
+
+        <div class="check-action">
+          <p class="check-action__hint" id="checkHint">残り 0 文字</p>
+          <button class="btn btn--primary btn--block btn--lg" id="checkBtn" disabled>解答する</button>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <script src="../js/storage.js"></script>
+  <script src="../js/words.js"></script>
+  <script src="../js/progress.js"></script>
+  <script src="../js/ui.js"></script>
+  <script src="../js/learn-input.js"></script>
+</body>
+</html>

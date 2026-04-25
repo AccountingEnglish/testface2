@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#8E1728">
+  <title>カードめくり学習</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;500;700;800&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="../css/theme.css">
+  <link rel="stylesheet" href="../css/base.css">
+  <link rel="stylesheet" href="../css/components.css">
+
+  <style>
+    .learn-progress {
+      padding: var(--space-3) var(--space-4);
+      background-color: var(--color-bg);
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .learn-progress__header {
+      display: flex;
+      justify-content: space-between;
+      font-size: var(--font-size-xs);
+      color: var(--color-text-sub);
+      margin-bottom: var(--space-2);
+    }
+
+    .card-container {
+      padding: var(--space-5) var(--space-4);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: var(--space-4);
+    }
+
+    .card-meta {
+      display: flex;
+      gap: var(--space-2);
+    }
+
+    .word-card {
+      width: 100%;
+      min-height: 320px;
+      background-color: var(--color-bg-elevated);
+      border-radius: var(--radius-xl);
+      box-shadow: var(--shadow-card);
+      border: 1px solid var(--color-border);
+      padding: var(--space-6) var(--space-5);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      cursor: pointer;
+      position: relative;
+      transition: transform var(--transition-slow);
+    }
+
+    .word-card:active {
+      transform: scale(0.98);
+    }
+
+    .word-card__hint {
+      position: absolute;
+      bottom: var(--space-4);
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: var(--font-size-xs);
+      color: var(--color-text-mute);
+    }
+
+    .word-card__english {
+      font-size: var(--font-size-xl);
+      font-weight: 800;
+      color: var(--color-text);
+      line-height: 1.3;
+      letter-spacing: -0.01em;
+      word-break: break-word;
+    }
+
+    .word-card--flipped .word-card__english,
+    .word-card--flipped .word-card__pos {
+      display: none;
+    }
+
+    .word-card__back {
+      display: none;
+      width: 100%;
+    }
+
+    .word-card--flipped .word-card__back {
+      display: block;
+    }
+
+    .word-card__japanese {
+      font-size: var(--font-size-lg);
+      font-weight: 800;
+      color: var(--color-primary);
+      margin-bottom: var(--space-4);
+    }
+
+    .word-card__english-small {
+      font-size: var(--font-size-base);
+      color: var(--color-text-sub);
+      font-weight: 500;
+      margin-bottom: var(--space-4);
+    }
+
+    .word-card__description {
+      font-size: var(--font-size-sm);
+      color: var(--color-text-sub);
+      line-height: 1.7;
+      text-align: left;
+      padding: 0 var(--space-2);
+      max-height: 180px;
+      overflow-y: auto;
+    }
+
+    .card-nav {
+      display: flex;
+      gap: var(--space-3);
+      width: 100%;
+      align-items: center;
+    }
+
+    .card-nav__arrow {
+      flex-shrink: 0;
+      width: 56px;
+      height: 56px;
+      border-radius: var(--radius-full);
+      background-color: var(--color-bg-elevated);
+      border: 1px solid var(--color-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      color: var(--color-text);
+      cursor: pointer;
+      font-family: var(--font-base);
+      transition: all var(--transition-fast);
+    }
+
+    .card-nav__arrow:active {
+      background-color: var(--color-primary-50);
+      transform: scale(0.95);
+    }
+
+    .card-nav__arrow:disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+    }
+
+    .card-nav__center {
+      flex: 1;
+      text-align: center;
+      font-size: var(--font-size-xs);
+      color: var(--color-text-mute);
+    }
+
+    .skip-action {
+      margin: var(--space-3) var(--space-4) 0;
+    }
+
+    .skip-action button {
+      width: 100%;
+      padding: var(--space-2);
+      background: none;
+      border: none;
+      color: var(--color-text-mute);
+      font-size: var(--font-size-xs);
+      cursor: pointer;
+      font-family: var(--font-base);
+      text-decoration: underline;
+      text-decoration-color: var(--color-border);
+      text-underline-offset: 4px;
+    }
+
+    .skip-action button:active {
+      color: var(--color-primary);
+    }
+
+    .skip-action button:disabled {
+      color: var(--color-text-mute);
+      text-decoration-color: var(--color-border);
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    /* 完了画面 */
+    .completion {
+      padding: var(--space-7) var(--space-4);
+      text-align: center;
+    }
+
+    .completion__icon {
+      font-size: 64px;
+      margin-bottom: var(--space-3);
+    }
+
+    .completion__title {
+      font-size: var(--font-size-lg);
+      font-weight: 800;
+      margin-bottom: var(--space-2);
+      color: var(--color-text);
+    }
+
+    .completion__desc {
+      font-size: var(--font-size-sm);
+      color: var(--color-text-sub);
+      margin-bottom: var(--space-5);
+    }
+
+    .completion__actions {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+      max-width: 320px;
+      margin: 0 auto;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <main class="main-content" id="mainContent">
+
+      <header class="app-header">
+        <button class="app-header__back" onclick="confirmExit()">‹</button>
+        <h1 class="app-header__title">カードめくり</h1>
+      </header>
+
+      <div class="learn-progress">
+        <div class="learn-progress__header">
+          <span><span id="currentNum">0</span> / <span id="totalNum">0</span></span>
+          <span>めくった: <span id="flippedNum">0</span></span>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-bar__fill" id="progressBar" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <div id="cardArea">
+        <div class="card-container">
+          <div class="card-meta" id="cardMeta"></div>
+
+          <div class="word-card" id="wordCard">
+            <div class="word-card__english" id="englishWord">読み込み中...</div>
+            <div class="word-card__back">
+              <div class="word-card__japanese" id="japaneseWord"></div>
+              <div class="word-card__english-small" id="englishWordSmall"></div>
+              <div class="word-card__description" id="description"></div>
+            </div>
+            <p class="word-card__hint" id="cardHint">タップで意味を見る</p>
+          </div>
+
+          <div class="card-nav">
+            <button class="card-nav__arrow" id="prevBtn">‹</button>
+            <div class="card-nav__center">タップで意味の表示</div>
+            <button class="card-nav__arrow" id="nextBtn">›</button>
+          </div>
+        </div>
+
+        <div class="skip-action">
+          <button id="skipBtn">この用語はもう知ってる(自己申告で習得済みに近づく)</button>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <script src="../js/storage.js"></script>
+  <script src="../js/words.js"></script>
+  <script src="../js/progress.js"></script>
+  <script src="../js/ui.js"></script>
+  <script src="../js/learn-card.js"></script>
+</body>
+</html>

@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#8E1728">
+  <title>学習範囲を選ぶ</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;500;700;800&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="../css/theme.css">
+  <link rel="stylesheet" href="../css/base.css">
+  <link rel="stylesheet" href="../css/components.css">
+
+  <style>
+    .range-section {
+      padding: var(--space-4) var(--space-4) var(--space-3);
+    }
+
+    .range-section__title {
+      font-size: var(--font-size-base);
+      font-weight: 700;
+      margin-bottom: var(--space-3);
+      color: var(--color-text);
+    }
+
+    .range-section__hint {
+      font-size: var(--font-size-xs);
+      color: var(--color-text-sub);
+      margin-top: var(--space-2);
+    }
+
+    .start-action {
+      position: sticky;
+      bottom: 0;
+      background-color: var(--color-bg);
+      padding: var(--space-4);
+      border-top: 1px solid var(--color-border);
+      margin-top: var(--space-4);
+    }
+
+    .start-summary {
+      font-size: var(--font-size-xs);
+      color: var(--color-text-sub);
+      text-align: center;
+      margin-bottom: var(--space-3);
+    }
+
+    .start-summary strong {
+      color: var(--color-primary);
+      font-weight: 700;
+    }
+
+    .mode-indicator {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+      padding: var(--space-2) var(--space-3);
+      background-color: var(--color-primary-50);
+      color: var(--color-primary);
+      border-radius: var(--radius-full);
+      font-size: var(--font-size-sm);
+      font-weight: 700;
+    }
+
+    .available-count {
+      text-align: center;
+      padding: var(--space-3) var(--space-4);
+      font-size: var(--font-size-sm);
+      color: var(--color-text-sub);
+    }
+
+    .available-count strong {
+      color: var(--color-primary);
+      font-weight: 700;
+    }
+
+    .available-count--zero {
+      color: var(--color-error);
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <main class="main-content">
+
+      <header class="app-header">
+        <button class="app-header__back" onclick="history.back()">‹</button>
+        <h1 class="app-header__title">学習範囲を選ぶ</h1>
+      </header>
+
+      <div class="range-section">
+        <div class="mode-indicator" id="modeIndicator">
+          <span id="modeIcon">📖</span>
+          <span id="modeName">カードめくりモード</span>
+        </div>
+      </div>
+
+      <section class="range-section">
+        <h2 class="range-section__title">カテゴリ</h2>
+        <div class="choice-group" id="categoryGroup"></div>
+        <p class="range-section__hint">複数選択できます</p>
+      </section>
+
+      <section class="range-section">
+        <h2 class="range-section__title">難易度</h2>
+        <div class="choice-group" id="levelGroup"></div>
+      </section>
+
+      <section class="range-section">
+        <h2 class="range-section__title">問題数</h2>
+        <div class="choice-group" id="countGroup"></div>
+      </section>
+
+      <div class="available-count" id="availableCount">該当する用語数を計算中...</div>
+
+      <div class="start-action">
+        <p class="start-summary" id="startSummary">
+          <strong id="startCount">0語</strong>で<strong id="startMode">学習</strong>を始めます
+        </p>
+        <button class="btn btn--primary btn--block btn--lg" id="startBtn" disabled>
+          学習を開始する
+        </button>
+      </div>
+
+    </main>
+  </div>
+
+  <script src="../js/storage.js"></script>
+  <script src="../js/words.js"></script>
+  <script src="../js/progress.js"></script>
+  <script src="../js/ui.js"></script>
+  <script src="../js/range-select.js"></script>
+</body>
+</html>
