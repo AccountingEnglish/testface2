@@ -1,0 +1,1224 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#03070b">
+<title>OVERWRITE 顔置換カメラ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600&family=M+PLUS+1+Code:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* layout: full-bleed camera stage; thin HUD frame floats over it; control deck pinned to the bottom safe area */
+  --void:#03070b;
+  --panel:rgba(5,16,23,.78);
+  --line:#3fd6e8;
+  --line-dim:rgba(63,214,232,.32);
+  --text:#d4f3f8;
+  --muted:#7ea7b1;
+  --alert:#ff8a3d;
+  --rec:#ff4040;
+  --font-display:"Chakra Petch","M PLUS 1 Code",ui-monospace,monospace;
+  --font-body:"M PLUS 1 Code",ui-monospace,"Hiragino Sans","Noto Sans JP",monospace;
+  --st:env(safe-area-inset-top,0px);
+  --sb:env(safe-area-inset-bottom,0px);
+  --sl:env(safe-area-inset-left,0px);
+  --sr:env(safe-area-inset-right,0px);
+  color-scheme:dark;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--void);color:var(--text);font-family:var(--font-body);font-size:14px;line-height:1.5;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+body{position:fixed;inset:0;overflow:hidden;overscroll-behavior:none}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0}
+:focus-visible{outline:1px solid var(--line);outline-offset:2px}
+[hidden]{display:none !important}
+.mono{font-variant-numeric:tabular-nums}
+
+/* ---------- stage ---------- */
+#stage{position:absolute;inset:0;overflow:hidden;background:#000}
+#stage video{position:absolute;opacity:.001;z-index:0;pointer-events:none}
+#out{position:absolute;z-index:1;background:#000}
+#hud{position:absolute;left:0;top:0;z-index:2;pointer-events:none}
+.scan{position:absolute;inset:0;z-index:3;pointer-events:none;
+  background:
+    repeating-linear-gradient(to bottom,rgba(140,232,255,.035) 0 1px,transparent 1px 3px),
+    radial-gradient(ellipse at center,transparent 58%,rgba(0,6,10,.6) 100%)}
+.recframe{position:absolute;inset:0;z-index:3;pointer-events:none;box-shadow:inset 0 0 0 2px var(--rec);opacity:0;transition:opacity .2s}
+body.rec .recframe{opacity:1}
+.corner{position:absolute;z-index:4;width:22px;height:22px;pointer-events:none;border-color:var(--line);opacity:.75}
+.corner.tl{top:calc(var(--st) + 54px);left:calc(var(--sl) + 10px);border-top:1.5px solid;border-left:1.5px solid}
+.corner.tr{top:calc(var(--st) + 54px);right:calc(var(--sr) + 10px);border-top:1.5px solid;border-right:1.5px solid}
+.corner.bl{bottom:calc(var(--sb) + 182px);left:calc(var(--sl) + 10px);border-bottom:1.5px solid;border-left:1.5px solid}
+.corner.br{bottom:calc(var(--sb) + 182px);right:calc(var(--sr) + 10px);border-bottom:1.5px solid;border-right:1.5px solid}
+#empty{position:absolute;z-index:4;left:50%;top:44%;transform:translate(-50%,-50%);width:min(320px,80vw);text-align:center;color:var(--muted);font-size:13px;display:grid;gap:10px;justify-items:center}
+#empty .ring{width:72px;height:72px;border:1px dashed var(--line-dim);border-radius:50%;display:grid;place-items:center;font-family:var(--font-display);font-size:11px;letter-spacing:.2em;color:var(--line)}
+
+/* ---------- top bar ---------- */
+.topbar{position:absolute;z-index:6;top:0;left:0;right:0;display:flex;align-items:center;gap:10px;
+  padding:calc(var(--st) + 8px) calc(var(--sr) + 12px) 10px calc(var(--sl) + 12px);
+  background:linear-gradient(to bottom,rgba(3,7,11,.88),rgba(3,7,11,0))}
+.pill{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border:1px solid var(--line-dim);font-family:var(--font-display);font-size:11px;letter-spacing:.14em;color:var(--line);background:rgba(3,12,18,.6)}
+.pill i{width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}
+.pill[data-state="live"] i{animation:blink 1.6s steps(2,end) infinite}
+.pill[data-state="rec"]{color:var(--rec);border-color:rgba(255,64,64,.6)}
+.pill[data-state="rec"] i{animation:blink 1s steps(2,end) infinite}
+.pill[data-state="standby"]{color:var(--muted)}
+.pill[data-state="busy"]{color:var(--alert);border-color:rgba(255,138,61,.5)}
+@keyframes blink{50%{opacity:.15}}
+.wordmark{flex:1;min-width:0;text-align:center;font-family:var(--font-display);font-weight:600;font-size:13px;letter-spacing:.42em;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:.42em}
+.wordmark small{display:block;font-family:var(--font-body);font-weight:400;font-size:9px;letter-spacing:.3em;color:var(--muted);margin-top:-2px}
+.metrics{display:flex;flex-direction:column;align-items:flex-end;font-family:var(--font-display);font-size:10px;letter-spacing:.08em;color:var(--muted);line-height:1.35}
+.metrics b{color:var(--text);font-weight:500}
+.iconbtn{width:36px;height:36px;display:grid;place-items:center;border:1px solid var(--line-dim);background:rgba(3,12,18,.6);color:var(--line)}
+.iconbtn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.6}
+
+/* ---------- readout ---------- */
+.readout{position:absolute;z-index:5;top:calc(var(--st) + 84px);left:calc(var(--sl) + 18px);display:grid;gap:1px;font-family:var(--font-display);font-size:10px;letter-spacing:.1em;pointer-events:none}
+.readout div{display:flex;gap:8px}
+.readout dt{color:var(--muted);width:28px}
+.readout dd{color:var(--text)}
+
+/* ---------- deck ---------- */
+.deck{position:absolute;z-index:6;left:0;right:0;bottom:0;padding:26px calc(var(--sr) + 16px) calc(var(--sb) + 16px) calc(var(--sl) + 16px);
+  background:linear-gradient(to top,rgba(3,7,11,.92) 30%,rgba(3,7,11,0));display:grid;gap:14px;justify-items:center}
+.modes{display:flex;gap:4px;border:1px solid var(--line-dim);background:rgba(3,12,18,.6);padding:3px}
+.modes button{min-width:92px;height:32px;display:flex;align-items:center;justify-content:center;gap:6px;font-family:var(--font-display);font-size:12px;letter-spacing:.18em;color:var(--muted)}
+.modes button span{font-family:var(--font-body);font-size:10px;letter-spacing:.05em}
+.modes button[aria-pressed="true"]{color:var(--void);background:var(--line)}
+.controls{width:100%;max-width:420px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
+.side{display:grid;justify-items:center;gap:4px;font-family:var(--font-display);font-size:10px;letter-spacing:.16em;color:var(--muted)}
+.side:last-child{justify-self:end}
+.side:first-child{justify-self:start}
+.sqbtn{width:54px;height:54px;border:1px solid var(--line-dim);background:rgba(3,12,18,.7);display:grid;place-items:center;color:var(--line);position:relative}
+.sqbtn canvas{width:46px;height:46px}
+.sqbtn svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.6}
+.sqbtn .ph{font-family:var(--font-display);font-size:10px;letter-spacing:.14em}
+.shutter{width:80px;height:80px;position:relative;display:grid;place-items:center;border-radius:50%}
+.shutter svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.shutter circle.track{fill:none;stroke:var(--line);stroke-width:2.4;stroke-dasharray:3.2 1.8}
+.shutter circle.inner{fill:none;stroke:var(--line-dim);stroke-width:1}
+.shutter .core{width:58px;height:58px;border-radius:50%;background:var(--text);transition:all .18s ease;box-shadow:0 0 18px rgba(63,214,232,.35)}
+.shutter.video .core{background:var(--rec);box-shadow:0 0 18px rgba(255,64,64,.4)}
+body.rec .shutter .core{width:28px;height:28px;border-radius:3px}
+body.rec .shutter svg .spin{animation:spin 2.4s linear infinite;transform-origin:50px 50px}
+.shutter:active .core{transform:scale(.92)}
+.shutter.file .core{background:transparent;border:1.5px solid var(--text);box-shadow:none}
+.shutter.file.video .core{border-color:var(--rec)}
+.shutter .flabel{position:absolute;font-family:var(--font-display);font-size:10px;letter-spacing:.14em;color:var(--text);pointer-events:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.rectime{position:absolute;z-index:6;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 182px);font-family:var(--font-display);font-size:13px;letter-spacing:.18em;color:var(--rec);background:rgba(3,7,11,.6);padding:2px 10px;border:1px solid rgba(255,64,64,.5)}
+
+/* ---------- overlays ---------- */
+.layer{position:absolute;inset:0;z-index:20}
+#boot{background:var(--void);display:grid;place-items:center;overflow:auto;padding:calc(var(--st) + 24px) calc(var(--sr) + 20px) calc(var(--sb) + 24px) calc(var(--sl) + 20px)}
+#bootbg{position:fixed;inset:0;width:100%;height:100%;z-index:-1}
+.bootcard{width:min(460px,100%);display:grid;gap:18px;position:relative}
+.brand h1{font-family:var(--font-display);font-weight:600;font-size:34px;letter-spacing:.32em;line-height:1.1;text-wrap:balance;color:var(--text);text-shadow:0 0 22px rgba(63,214,232,.35)}
+.brand p{margin-top:6px;color:var(--line);font-size:12px;letter-spacing:.2em}
+.log{border-top:1px solid var(--line-dim);border-bottom:1px solid var(--line-dim);padding:10px 0;display:grid;gap:4px;font-size:12px}
+.log div{display:grid;grid-template-columns:76px 1fr auto;gap:10px;align-items:baseline}
+.log dt{font-family:var(--font-display);letter-spacing:.14em;color:var(--muted);font-size:11px}
+.log dd{color:var(--text);min-width:0;overflow-wrap:anywhere}
+.log .st{font-family:var(--font-display);font-size:11px;letter-spacing:.1em;color:var(--muted)}
+.log .st.ok{color:var(--line)}
+.log .st.ng{color:var(--alert)}
+.log .st.wait{animation:blink 1s steps(2,end) infinite}
+.btns{display:grid;gap:10px}
+.btn{min-height:48px;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid var(--line);background:rgba(63,214,232,.08);font-size:14px;font-weight:500;text-align:left}
+.btn .k{font-family:var(--font-display);font-size:10px;letter-spacing:.2em;color:var(--line)}
+.btn.primary{background:var(--line);color:var(--void)}
+.btn.primary .k{color:rgba(3,7,11,.7)}
+.btn.ghost{border-color:var(--line-dim);background:rgba(3,12,18,.6)}
+.btn:disabled{opacity:.4;cursor:default}
+.note{font-size:11px;color:var(--muted);line-height:1.7}
+.note.warn{color:var(--alert)}
+
+/* sheet */
+#params{background:rgba(1,4,7,.55);display:flex;align-items:flex-end;justify-content:center}
+.sheet{width:min(520px,100%);max-height:86%;overflow:auto;background:var(--panel);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line);padding:16px calc(var(--sr) + 18px) calc(var(--sb) + 22px) calc(var(--sl) + 18px);display:grid;gap:18px}
+.sheethead{display:flex;align-items:center;justify-content:space-between}
+.sheethead h2{font-family:var(--font-display);font-size:13px;letter-spacing:.3em;font-weight:600;color:var(--line)}
+.grp{display:grid;gap:10px}
+.grp h3{font-size:11px;font-weight:500;color:var(--muted);letter-spacing:.12em;border-bottom:1px solid var(--line-dim);padding-bottom:4px}
+.row{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px;min-height:32px}
+.row label{font-size:13px}
+.row output{font-family:var(--font-display);font-size:12px;color:var(--line);min-width:48px;text-align:right}
+.row.full{grid-template-columns:1fr}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:24px;background:transparent}
+input[type=range]::-webkit-slider-runnable-track{height:1px;background:var(--line-dim)}
+input[type=range]::-moz-range-track{height:1px;background:var(--line-dim)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-7px;background:var(--void);border:1.5px solid var(--line);transform:rotate(45deg)}
+input[type=range]::-moz-range-thumb{width:12px;height:12px;background:var(--void);border:1.5px solid var(--line);border-radius:0;transform:rotate(45deg)}
+.slider{display:grid;grid-template-columns:1fr 56px;align-items:center;gap:8px}
+.seg{display:flex;border:1px solid var(--line-dim)}
+.seg label{flex:1;position:relative;text-align:center;font-size:12px;padding:7px 4px;color:var(--muted);cursor:pointer}
+.seg input{position:absolute;opacity:0;inset:0;cursor:pointer}
+.seg label:has(input:checked){background:var(--line);color:var(--void)}
+.seg label:has(input:focus-visible){outline:1px solid var(--line);outline-offset:2px}
+.sw{position:relative;width:44px;height:24px;flex:none}
+.sw input{position:absolute;inset:0;opacity:0;cursor:pointer;z-index:1}
+.sw span{position:absolute;inset:0;border:1px solid var(--line-dim);background:rgba(3,12,18,.8)}
+.sw span::after{content:"";position:absolute;top:4px;left:4px;width:14px;height:14px;background:var(--muted);transition:transform .15s}
+.sw input:checked + span{border-color:var(--line)}
+.sw input:checked + span::after{transform:translateX(20px);background:var(--line)}
+.sw input:focus-visible + span{outline:1px solid var(--line);outline-offset:2px}
+.maskrow{display:grid;grid-template-columns:72px 1fr;gap:12px;align-items:center}
+.maskprev{width:72px;height:72px;border:1px solid var(--line-dim);display:grid;place-items:center;background:
+  repeating-conic-gradient(rgba(126,167,177,.12) 0 25%,transparent 0 50%) 0 0/12px 12px}
+.maskprev canvas{width:64px;height:64px}
+.minibtns{display:flex;flex-wrap:wrap;gap:8px}
+.mini{height:34px;padding:0 12px;border:1px solid var(--line-dim);background:rgba(3,12,18,.7);font-size:12px}
+.mini.accent{border-color:var(--line);color:var(--line)}
+
+/* result */
+#result{background:rgba(1,4,7,.94);display:grid;grid-template-rows:auto 1fr auto;padding:calc(var(--st) + 12px) calc(var(--sr) + 16px) calc(var(--sb) + 16px) calc(var(--sl) + 16px);gap:12px}
+.rhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;border-bottom:1px solid var(--line-dim);padding-bottom:8px}
+.rhead b{font-family:var(--font-display);font-size:13px;letter-spacing:.28em;color:var(--line)}
+.rhead span{font-family:var(--font-display);font-size:11px;letter-spacing:.06em;color:var(--muted);text-align:right}
+.media{min-height:0;display:grid;place-items:center;position:relative}
+.media img,.media video{max-width:100%;max-height:100%;object-fit:contain;border:1px solid var(--line-dim)}
+.media::before,.media::after{content:"";position:absolute;width:16px;height:16px;border-color:var(--line)}
+.media::before{top:0;left:0;border-top:1.5px solid;border-left:1.5px solid}
+.media::after{bottom:0;right:0;border-bottom:1.5px solid;border-right:1.5px solid}
+.ract{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;width:min(520px,100%);justify-self:center}
+.ract .btn{justify-content:center}
+
+/* processing */
+#proc{background:rgba(1,4,7,.72);display:grid;place-items:center;padding:24px}
+.proccard{width:min(380px,100%);border:1px solid var(--line-dim);background:var(--panel);padding:18px;display:grid;gap:14px}
+.proccard b{font-family:var(--font-display);font-size:12px;letter-spacing:.26em;color:var(--line)}
+.bar{height:4px;background:rgba(63,214,232,.15);position:relative;overflow:hidden}
+.bar i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--line);box-shadow:0 0 8px var(--line)}
+.procmeta{display:flex;justify-content:space-between;font-family:var(--font-display);font-size:11px;color:var(--muted);letter-spacing:.06em}
+
+#flash{position:absolute;inset:0;z-index:30;background:#e9fbff;opacity:0;pointer-events:none}
+#flash.go{animation:flash .32s ease-out}
+@keyframes flash{0%{opacity:.85}100%{opacity:0}}
+#toast{position:absolute;z-index:40;left:50%;top:calc(var(--st) + 64px);transform:translate(-50%,-8px);max-width:min(420px,calc(100% - 32px));padding:9px 14px;border:1px solid var(--line);background:rgba(3,10,15,.92);font-size:12px;color:var(--text);opacity:0;transition:opacity .2s,transform .2s;pointer-events:none}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#toast.warn{border-color:var(--alert)}
+
+@media (prefers-reduced-motion: reduce){
+  *{animation:none !important;transition:none !important}
+}
+@media (min-width:700px){
+  .corner.bl,.corner.br{bottom:calc(var(--sb) + 182px)}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <main id="stage" aria-label="カメラ映像">
+    <video id="cam" playsinline muted autoplay></video>
+    <video id="fvid" playsinline preload="auto"></video>
+    <canvas id="out" width="16" height="9"></canvas>
+    <canvas id="hud"></canvas>
+    <div class="scan"></div>
+    <div class="recframe"></div>
+    <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
+    <div id="empty" hidden>
+      <div class="ring">INPUT</div>
+      <p>下のボタンから写真または動画を選ぶと、写っている顔にマスク画像を重ねます。</p>
+    </div>
+  </main>
+
+  <header class="topbar">
+    <span class="pill" id="status" data-state="standby"><i></i><span id="statusText">STANDBY</span></span>
+    <div class="wordmark">OVERWRITE<small>顔画像置換カメラ</small></div>
+    <div class="metrics mono"><span><b id="mFps">--</b> FPS</span><span><b id="mLat">--</b> ms</span></div>
+    <button class="iconbtn" id="openParams" aria-label="設定を開く">
+      <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><rect x="14" y="5" width="4" height="4"/><rect x="8" y="15" width="4" height="4"/></svg>
+    </button>
+  </header>
+
+  <dl class="readout mono" aria-label="検出状況">
+    <div><dt>SRC</dt><dd id="rSrc">—</dd></div>
+    <div><dt>TGT</dt><dd id="rTgt">00</dd></div>
+    <div><dt>MDL</dt><dd id="rMdl">—</dd></div>
+    <div><dt>DLG</dt><dd id="rDlg">—</dd></div>
+    <div><dt>RES</dt><dd id="rRes">—</dd></div>
+  </dl>
+
+  <div class="rectime mono" id="rectime" hidden>00:00</div>
+
+  <footer class="deck">
+    <div class="modes" role="group" aria-label="撮影モード">
+      <button id="modePhoto" aria-pressed="true">PHOTO<span>写真</span></button>
+      <button id="modeVideo" aria-pressed="false">VIDEO<span>動画</span></button>
+    </div>
+    <div class="controls">
+      <div class="side">
+        <button class="sqbtn" id="maskBtn" aria-label="マスク画像を選ぶ"><canvas id="maskThumb" width="92" height="92" hidden></canvas><span class="ph" id="maskPh">IMG</span></button>
+        <span>MASK</span>
+      </div>
+      <button class="shutter" id="shutter" aria-label="撮影">
+        <svg viewBox="0 0 100 100" aria-hidden="true"><g class="spin"><circle class="track" cx="50" cy="50" r="47" pathLength="100"/></g><circle class="inner" cx="50" cy="50" r="41"/></svg>
+        <span class="core"></span>
+        <span class="flabel" id="flabel" hidden>OPEN</span>
+      </button>
+      <div class="side">
+        <button class="sqbtn" id="flipBtn" aria-label="前後のカメラを切り替える">
+          <svg viewBox="0 0 24 24"><path d="M4 9a8 8 0 0 1 14.5-3.5L20 7"/><path d="M20 3v4h-4"/><path d="M20 15a8 8 0 0 1-14.5 3.5L4 17"/><path d="M4 21v-4h4"/></svg>
+        </button>
+        <span id="flipLabel">CAM</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- boot -->
+  <section id="boot" class="layer" aria-label="起動">
+    <canvas id="bootbg" aria-hidden="true"></canvas>
+    <div class="bootcard">
+      <div class="brand">
+        <h1>OVERWRITE</h1>
+        <p>リアルタイム顔画像置換カメラ</p>
+      </div>
+      <dl class="log mono" id="log">
+        <div><dt>ENGINE</dt><dd id="lgEngine">MediaPipe Face Detector</dd><span class="st wait" id="stEngine">LOAD</span></div>
+        <div><dt>DELEGATE</dt><dd id="lgDelegate">—</dd><span class="st" id="stDelegate">--</span></div>
+        <div><dt>MODEL</dt><dd id="lgModel">BlazeFace 近距離 / 遠距離</dd><span class="st" id="stModel">--</span></div>
+        <div><dt>CAMERA</dt><dd id="lgCamera">未接続</dd><span class="st" id="stCamera">--</span></div>
+        <div><dt>MASK</dt><dd id="lgMask">未設定（モザイクで代用）</dd><span class="st" id="stMask">--</span></div>
+      </dl>
+      <div class="btns">
+        <button class="btn primary" id="bootCam" disabled><span>カメラを起動</span><span class="k">LIVE</span></button>
+        <button class="btn" id="bootFile" disabled><span>写真・動画ファイルから作る</span><span class="k">FILE</span></button>
+        <button class="btn ghost" id="bootMask"><span>マスク画像を選ぶ</span><span class="k">MASK</span></button>
+      </div>
+      <p class="note warn" id="camNote" hidden></p>
+      <p class="note">映像の解析はすべてこの端末の中で行われ、どこにも送信されません。マスクには端末に保存してある画像（透過PNG推奨）を使います。</p>
+    </div>
+  </section>
+
+  <!-- parameters -->
+  <section id="params" class="layer" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="paramsTitle">
+      <div class="sheethead"><h2 id="paramsTitle">PARAMETERS</h2><button class="mini" id="closeParams">閉じる</button></div>
+
+      <div class="grp">
+        <h3>マスク画像</h3>
+        <div class="maskrow">
+          <div class="maskprev"><canvas id="maskPrev" width="128" height="128"></canvas></div>
+          <div class="minibtns">
+            <button class="mini accent" id="pickMask">画像を選ぶ</button>
+            <button class="mini" id="clearMask">消去</button>
+          </div>
+        </div>
+        <div class="row"><label for="keyBg">白など単色の背景を透明にする</label><span class="sw"><input type="checkbox" id="keyBg"><span></span></span></div>
+      </div>
+
+      <div class="grp">
+        <h3>重ね方</h3>
+        <div class="row full">
+          <div class="seg" role="radiogroup" aria-label="重ねるもの">
+            <label>画像<input type="radio" name="overlay" id="ovImage" value="image"></label>
+            <label>モザイク<input type="radio" name="overlay" id="ovMosaic" value="mosaic"></label>
+            <label>なし<input type="radio" name="overlay" id="ovNone" value="none"></label>
+          </div>
+        </div>
+        <div class="row full"><label for="scale">大きさ（顔の幅に対する倍率）</label><div class="slider"><input type="range" id="scale" min="0.8" max="3.5" step="0.05"><output id="scaleOut" for="scale"></output></div></div>
+        <div class="row full"><label for="offsetY">上下の位置</label><div class="slider"><input type="range" id="offsetY" min="-0.8" max="0.6" step="0.01"><output id="offsetYOut" for="offsetY"></output></div></div>
+        <div class="row full"><label for="offsetX">左右の位置</label><div class="slider"><input type="range" id="offsetX" min="-0.8" max="0.8" step="0.01"><output id="offsetXOut" for="offsetX"></output></div></div>
+        <div class="row"><label for="follow">頭の傾きに合わせて回転</label><span class="sw"><input type="checkbox" id="follow"><span></span></span></div>
+        <div class="row full"><label for="smooth">揺れの抑え（大きいほど滑らか・遅れ大）</label><div class="slider"><input type="range" id="smooth" min="0" max="0.9" step="0.05"><output id="smoothOut" for="smooth"></output></div></div>
+      </div>
+
+      <div class="grp">
+        <h3>検出</h3>
+        <div class="row full"><label for="conf">検出のしきい値（低いほど拾いやすく誤検出も増える）</label><div class="slider"><input type="range" id="conf" min="0.3" max="0.9" step="0.05"><output id="confOut" for="conf"></output></div></div>
+        <div class="row full">
+          <div class="seg" role="radiogroup" aria-label="検出モデル">
+            <label>自動<input type="radio" name="range" id="rgAuto" value="auto"></label>
+            <label>近距離 〜2m<input type="radio" name="range" id="rgShort" value="short"></label>
+            <label>遠距離 〜5m<input type="radio" name="range" id="rgFull" value="full"></label>
+          </div>
+        </div>
+        <div class="row"><label for="markers">ターゲット枠を表示</label><span class="sw"><input type="checkbox" id="markers"><span></span></span></div>
+      </div>
+
+      <div class="grp">
+        <h3>記録</h3>
+        <div class="row"><label for="burnHud">ターゲット枠も写真・動画に入れる</label><span class="sw"><input type="checkbox" id="burnHud"><span></span></span></div>
+        <div class="row"><label for="audio">動画に音声を入れる</label><span class="sw"><input type="checkbox" id="audio"><span></span></span></div>
+      </div>
+
+      <div class="grp">
+        <h3>入力</h3>
+        <div class="minibtns">
+          <button class="mini" id="toCamera">カメラに切り替える</button>
+          <button class="mini" id="toFile">ファイルから作る</button>
+          <button class="mini" id="resetParams">設定を初期値に戻す</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- result -->
+  <section id="result" class="layer" hidden aria-label="撮影結果">
+    <div class="rhead"><b id="rTitle">CAPTURED</b><span class="mono" id="rMeta"></span></div>
+    <div class="media" id="media"></div>
+    <div class="ract">
+      <button class="btn primary" id="saveBtn">保存</button>
+      <button class="btn" id="shareBtn" hidden>共有</button>
+      <button class="btn ghost" id="discardBtn">閉じる</button>
+    </div>
+  </section>
+
+  <!-- processing -->
+  <section id="proc" class="layer" hidden>
+    <div class="proccard">
+      <b id="procTitle">VIDEO INPUT</b>
+      <p id="procText" class="note"></p>
+      <div class="bar"><i id="procBar"></i></div>
+      <div class="procmeta mono"><span id="procTime">0.0 / 0.0 s</span><span id="procFaces">TGT 00</span></div>
+      <div class="btns">
+        <button class="btn primary" id="procStart"><span>処理を開始</span><span class="k">RUN</span></button>
+        <button class="btn ghost" id="procCancel"><span>やめる</span><span class="k">ABORT</span></button>
+      </div>
+    </div>
+  </section>
+
+  <div id="flash"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <input type="file" id="maskInput" accept="image/*" hidden>
+  <input type="file" id="photoInput" accept="image/*" hidden>
+  <input type="file" id="videoInput" accept="video/*" hidden>
+</div>
+
+<script type="module">
+const $ = s => document.querySelector(s);
+const abs = p => new URL(p, location.href).href;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const inFrame = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+const coarse = matchMedia('(pointer: coarse)').matches;
+const FILESET = { wasmLoaderPath: abs('./mp/vision_wasm_internal.js'), wasmBinaryPath: abs('./mp/vision_wasm_internal.wasm') };
+const MAX_REC_SEC = 120;
+
+const DEFAULTS = { overlay: 'image', scale: 1.8, offsetX: 0, offsetY: -0.12, follow: true, smooth: 0.5, conf: 0.5, range: 'auto', markers: true, burnHud: false, audio: true, keyBg: true };
+function loadSettings() {
+  try { const s = JSON.parse(localStorage.getItem('overwrite.settings.v1') || '{}'); return { ...DEFAULTS, ...s }; }
+  catch (e) { return { ...DEFAULTS }; }
+}
+function saveSettings() { try { localStorage.setItem('overwrite.settings.v1', JSON.stringify(S.settings)); } catch (e) {} }
+
+const S = {
+  settings: loadSettings(), mode: 'photo', source: null, facing: 'user', mirror: true,
+  stream: null, micStream: null, mod: null, detP: {}, det: {}, delegate: '—', forceCPU: false, switching: false, detErr: 0,
+  engineReady: false, tracks: [], nextId: 1, srcScale: 1,
+  maskRaw: null, mask: null, rec: null, fit: 'cover',
+  view: { k: 1, ox: 0, oy: 0, sw: 1, sh: 1, dpr: 1 }, lastTs: 0, frames: 0, fps: 0, lat: 0,
+  downloads: null, result: null, lastFrameAt: 0, proc: null,
+};
+
+const stage = $('#stage'), out = $('#out'), hud = $('#hud'), cam = $('#cam'), fvid = $('#fvid');
+const octx = out.getContext('2d', { alpha: false });
+const hctx = hud.getContext('2d');
+const small = document.createElement('canvas'), sctx = small.getContext('2d');
+let W = 0, H = 0;
+
+/* ---------------- UI helpers ---------------- */
+let toastTimer;
+function toast(msg, warn = false) {
+  const t = $('#toast'); t.textContent = msg; t.classList.toggle('warn', warn); t.classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 3200);
+}
+function setLog(key, text, st, cls) {
+  if (text != null) $('#lg' + key).textContent = text;
+  const el = $('#st' + key); if (st != null) { el.textContent = st; el.className = 'st ' + (cls || ''); }
+}
+function setStatus(state, text) { const p = $('#status'); p.dataset.state = state; $('#statusText').textContent = text; }
+const pad2 = n => String(n).padStart(2, '0');
+const fmtTime = s => `${pad2(Math.floor(s / 60))}:${pad2(Math.floor(s % 60))}`;
+const fmtBytes = b => b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+function stamp() { const d = new Date(); return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}_${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}`; }
+function once(el, ev) { return new Promise((res, rej) => { const ok = () => { cl(); res(); }, ng = () => { cl(); rej(new Error(ev + ' failed')); }; const cl = () => { el.removeEventListener(ev, ok); el.removeEventListener('error', ng); }; el.addEventListener(ev, ok); el.addEventListener('error', ng); }); }
+
+/* ---------------- engine ---------------- */
+function currentRange() {
+  const r = S.settings.range;
+  if (r !== 'auto') return r;
+  if (S.source === 'camera') return S.facing === 'user' ? 'short' : 'full';
+  return 'full';
+}
+function getDetector(range) {
+  if (!S.detP[range]) {
+    S.detP[range] = (async () => {
+      const b64 = (await import(`./mp/face_${range}.model.js`)).default;
+      const modelBytes = () => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
+      const make = delegate => S.mod.FaceDetector.createFromOptions(FILESET, {
+        baseOptions: { modelAssetBuffer: modelBytes(), delegate },
+        runningMode: 'VIDEO', minDetectionConfidence: S.settings.conf, minSuppressionThreshold: 0.3,
+      });
+      let d = null;
+      if (!S.forceCPU) { try { d = await make('GPU'); S.delegate = 'GPU'; } catch (e) { console.warn('GPU delegate unavailable', e); } }
+      if (!d) { d = await make('CPU'); S.delegate = 'CPU'; }
+      S.det[range] = d; return d;
+    })().catch(e => { delete S.detP[range]; throw e; });
+  }
+  return S.detP[range];
+}
+function nextTs() { const v = Math.max(performance.now(), S.lastTs + 1); S.lastTs = v; return v; }
+function detect(det, src) {
+  try { const r = det.detectForVideo(src, nextTs()); S.detErr = 0; return r.detections || []; }
+  catch (e) {
+    console.warn(e); S.detErr++;
+    if (S.detErr > 3 && !S.forceCPU) switchToCPU();
+    return [];
+  }
+}
+async function switchToCPU() {
+  if (S.switching) return; S.switching = true; S.forceCPU = true;
+  for (const k in S.det) { try { S.det[k].close(); } catch (e) {} }
+  S.det = {}; S.detP = {};
+  try { await getDetector(currentRange()); toast('GPUでの処理に失敗したため、CPUに切り替えました'); } catch (e) {}
+  S.switching = false; S.detErr = 0;
+}
+let confTimer;
+function applyConf() {
+  clearTimeout(confTimer);
+  confTimer = setTimeout(() => { for (const k in S.det) { try { S.det[k].setOptions({ minDetectionConfidence: S.settings.conf }); } catch (e) {} } }, 250);
+}
+async function initEngine() {
+  try {
+    S.mod = await import('./mp/vision_bundle.js');
+    await getDetector('short');
+    setLog('Engine', 'MediaPipe Face Detector', 'OK', 'ok');
+    setLog('Delegate', S.delegate === 'GPU' ? 'GPU（WebGL2）' : 'CPU（WebAssembly）', 'OK', 'ok');
+    getDetector('full').then(() => setLog('Model', 'BlazeFace 近距離 / 遠距離', 'OK', 'ok'))
+      .catch(() => setLog('Model', 'BlazeFace 近距離のみ', 'OK', 'ok'));
+    S.engineReady = true;
+    $('#bootCam').disabled = false; $('#bootFile').disabled = false;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.isSecureContext) {
+      setLog('Camera', 'このページからは利用できません', 'NG', 'ng');
+      showCamNote(!window.isSecureContext ? 'カメラはHTTPSで開いたページでのみ使えます。写真・動画ファイルからは作れます。' : 'このブラウザではカメラを使えません。写真・動画ファイルからは作れます。');
+    } else if (inFrame) {
+      setLog('Camera', '未接続（埋め込み表示では拒否される場合あり）', '--');
+    } else setLog('Camera', '未接続', '--');
+  } catch (e) {
+    console.error(e);
+    setLog('Engine', '読み込みに失敗：' + (e.message || e).toString().slice(0, 80), 'NG', 'ng');
+    showCamNote('顔認識エンジンを読み込めませんでした。通信状況を確認して再読み込みしてください。');
+  }
+}
+function showCamNote(t) { const n = $('#camNote'); n.textContent = t; n.hidden = false; }
+
+/* ---------------- layout ---------------- */
+function ensureSize(w, h) { if (w !== W || h !== H) { W = out.width = w; H = out.height = h; layout(); } }
+function layout() {
+  const r = stage.getBoundingClientRect();
+  const sw = Math.max(1, r.width), sh = Math.max(1, r.height), dpr = Math.min(2, window.devicePixelRatio || 1);
+  let k = 1, dw = sw, dh = sh, ox = 0, oy = 0;
+  if (W && H) {
+    if (S.fit === 'cover') { k = Math.max(sw / W, sh / H); dw = W * k; dh = H * k; ox = (sw - dw) / 2; oy = (sh - dh) / 2; }
+    else {
+      const top = $('.topbar').getBoundingClientRect().bottom + 4;
+      const bottom = $('.deck').getBoundingClientRect().top + 20;
+      const ah = Math.max(100, bottom - top), aw = sw - 24;
+      k = Math.min(aw / W, ah / H); dw = W * k; dh = H * k; ox = (sw - dw) / 2; oy = top + (ah - dh) / 2;
+    }
+  }
+  for (const el of [out, cam, fvid]) Object.assign(el.style, { width: dw + 'px', height: dh + 'px', left: ox + 'px', top: oy + 'px' });
+  hud.width = Math.round(sw * dpr); hud.height = Math.round(sh * dpr); hud.style.width = sw + 'px'; hud.style.height = sh + 'px';
+  S.view = { k, ox, oy, sw, sh, dpr };
+  drawHud(performance.now());
+}
+addEventListener('resize', () => requestAnimationFrame(layout));
+
+/* ---------------- tracking ---------------- */
+function toObs(d, mirror, sc) {
+  const b = d.boundingBox, kp = d.keypoints || [];
+  let cx = (b.originX + b.width / 2) * sc, cy = (b.originY + b.height / 2) * sc, s = Math.max(b.width, b.height) * sc, ang = null;
+  if (kp.length >= 2) {
+    // eye line, reinforced by the ear (tragion) line when present
+    let vx = (kp[1].x - kp[0].x) * W, vy = (kp[1].y - kp[0].y) * H;
+    if (kp.length >= 6) { vx += (kp[5].x - kp[4].x) * W * 0.5; vy += (kp[5].y - kp[4].y) * H * 0.5; }
+    let a = Math.atan2(vy, vx);
+    if (a > Math.PI / 2) a -= Math.PI; else if (a < -Math.PI / 2) a += Math.PI;
+    if (Math.abs(a) < 0.95) ang = a; // larger values are almost always keypoint noise
+  }
+  if (mirror) { cx = W - cx; if (ang !== null) ang = -ang; }
+  return { cx, cy, s, ang, score: d.categories && d.categories[0] ? d.categories[0].score : 0 };
+}
+const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
+function dedupe(obs) {
+  const keep = [];
+  for (const o of obs.sort((a, b) => b.score - a.score)) if (!keep.some(k => Math.hypot(k.cx - o.cx, k.cy - o.cy) < Math.max(k.s, o.s) * 0.5)) keep.push(o);
+  return keep;
+}
+function updateTracks(obs, still = false) {
+  const now = performance.now(), base = still ? 1 : 1 - S.settings.smooth;
+  const pairs = [];
+  S.tracks.forEach((t, ti) => obs.forEach((o, oi) => { const d = Math.hypot(o.cx - t.cx, o.cy - t.cy); if (d < Math.max(t.s, o.s) * 0.85) pairs.push([d, ti, oi]); }));
+  pairs.sort((a, b) => a[0] - b[0]);
+  const tu = new Set(), ou = new Set();
+  for (const [d, ti, oi] of pairs) {
+    if (tu.has(ti) || ou.has(oi)) continue; tu.add(ti); ou.add(oi);
+    const t = S.tracks[ti], o = obs[oi];
+    const a = Math.min(1, base + (1 - base) * Math.min(1, d / (t.s * 0.6)));
+    t.cx += (o.cx - t.cx) * a; t.cy += (o.cy - t.cy) * a; t.s += (o.s - t.s) * Math.min(1, a + 0.1);
+    if (o.ang !== null) { const da = angDiff(o.ang, t.ang) * Math.max(a, 0.35); t.ang += Math.max(-0.18, Math.min(0.18, da)); }
+    t.score = o.score; t.seen = now;
+  }
+  obs.forEach((o, oi) => { if (!ou.has(oi)) S.tracks.push({ id: S.nextId++, ...o, ang: o.ang ?? 0, born: still ? now - 1e5 : now, seen: now, alpha: 1 }); });
+  ageTracks(now);
+}
+function ageTracks(now) {
+  const HOLD = 450, FADE = 220;
+  S.tracks = S.tracks.filter(t => { const g = now - t.seen; if (g > HOLD + FADE) return false; t.alpha = g <= HOLD ? 1 : 1 - (g - HOLD) / FADE; return true; });
+  if (!S.tracks.length) S.nextId = 1;
+}
+
+/* ---------------- rendering ---------------- */
+function renderFrame(src, mirror, now = performance.now()) {
+  octx.save();
+  if (mirror) { octx.translate(W, 0); octx.scale(-1, 1); }
+  octx.drawImage(src, 0, 0, W, H);
+  octx.restore();
+  for (const t of S.tracks) drawOverlay(octx, t, now);
+  if (S.settings.markers && S.settings.burnHud) drawMarkers(octx, 1, 0, 0, now, Math.max(1, Math.min(W, H) / 380));
+}
+function drawOverlay(ctx, t, now) {
+  const st = S.settings;
+  let mode = st.overlay; if (mode === 'image' && !S.mask) mode = 'mosaic';
+  if (mode === 'none' || t.alpha <= 0.01) return;
+  const size = t.s * st.scale, ang = st.follow ? t.ang : 0;
+  const ox = st.offsetX * t.s, oy = st.offsetY * t.s;
+  const cx = t.cx + ox * Math.cos(ang) - oy * Math.sin(ang), cy = t.cy + ox * Math.sin(ang) + oy * Math.cos(ang);
+  if (mode === 'mosaic') return drawMosaic(ctx, cx, cy, size, ang, t.alpha);
+  const m = S.mask, ar = m.width / m.height;
+  const dh = size, dw = size * ar;
+  const intro = reduceMotion ? 1 : Math.min(1, (now - t.born) / 240);
+  ctx.save();
+  ctx.translate(cx, cy); ctx.rotate(ang);
+  if (intro < 1) {
+    const sc = 0.88 + 0.12 * intro; ctx.scale(sc, sc);
+    const n = 7, sh = m.height / n;
+    for (let i = 0; i < n; i++) {
+      const j = (Math.random() - 0.5) * 2 * (1 - intro) * dw * 0.22;
+      ctx.globalAlpha = t.alpha * (0.35 + 0.65 * intro);
+      ctx.drawImage(m, 0, i * sh, m.width, sh, -dw / 2 + j, -dh / 2 + i * dh / n, dw, dh / n + 0.5);
+    }
+  } else {
+    ctx.globalAlpha = t.alpha;
+    ctx.drawImage(m, -dw / 2, -dh / 2, dw, dh);
+  }
+  ctx.restore();
+}
+function drawMosaic(ctx, cx, cy, size, ang, alpha) {
+  const rx = size * 0.31, ry = size * 0.39, R = Math.max(rx, ry);
+  const x0 = Math.max(0, Math.floor(cx - R)), y0 = Math.max(0, Math.floor(cy - R));
+  const x1 = Math.min(W, Math.ceil(cx + R)), y1 = Math.min(H, Math.ceil(cy + R));
+  if (x1 - x0 < 2 || y1 - y0 < 2) return;
+  const cell = Math.max(4, (2 * R) / 13);
+  const n = Math.max(2, Math.round((x1 - x0) / cell)), m = Math.max(2, Math.round((y1 - y0) / cell));
+  small.width = n; small.height = m;
+  sctx.drawImage(out, x0, y0, x1 - x0, y1 - y0, 0, 0, n, m);
+  ctx.save(); ctx.globalAlpha = alpha;
+  ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, ang, 0, Math.PI * 2); ctx.clip();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(small, 0, 0, n, m, x0, y0, x1 - x0, y1 - y0);
+  ctx.restore();
+}
+function drawMarkers(ctx, k, ox, oy, now, u) {
+  const CY = '#3fd6e8', AL = '#ff8a3d';
+  ctx.save();
+  ctx.lineWidth = 1.2 * u;
+  ctx.font = `600 ${10 * u}px "Chakra Petch", ui-monospace, monospace`;
+  ctx.textBaseline = 'middle';
+  for (const t of S.tracks) {
+    const x = ox + t.cx * k, y = oy + t.cy * k, s = t.s * k * 1.25, h = s / 2, L = s * 0.16;
+    const fresh = now - t.born < 700;
+    const col = fresh ? AL : CY;
+    ctx.globalAlpha = t.alpha;
+    ctx.strokeStyle = col; ctx.fillStyle = col;
+    ctx.beginPath();
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      ctx.moveTo(x + sx * h, y + sy * (h - L)); ctx.lineTo(x + sx * h, y + sy * h); ctx.lineTo(x + sx * (h - L), y + sy * h);
+    }
+    ctx.stroke();
+    const r = s * 0.72, rot = reduceMotion ? 0 : now / 1800;
+    ctx.globalAlpha = t.alpha * 0.55;
+    ctx.beginPath();
+    for (let i = 0; i < 3; i++) { const a0 = rot + i * 2 * Math.PI / 3; ctx.moveTo(x + r * Math.cos(a0), y + r * Math.sin(a0)); ctx.arc(x, y, r, a0, a0 + Math.PI / 3.2); }
+    ctx.stroke();
+    ctx.globalAlpha = t.alpha;
+    const lx = x + h + 6 * u, ly = y - h;
+    ctx.beginPath(); ctx.moveTo(x + h, y - h + L * 0.2); ctx.lineTo(lx, ly - 10 * u); ctx.lineTo(lx + 64 * u, ly - 10 * u); ctx.stroke();
+    ctx.fillText(fresh ? 'ACQUIRED' : `TARGET ${pad2(t.id)}`, lx + 2 * u, ly - 18 * u);
+    ctx.globalAlpha = t.alpha * 0.8;
+    ctx.fillText(`CONF ${t.score.toFixed(2).slice(1)}`, lx + 2 * u, ly - 1 * u);
+  }
+  ctx.restore();
+}
+function drawHud(now) {
+  const { k, ox, oy, sw, sh, dpr } = S.view;
+  hctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  hctx.clearRect(0, 0, sw, sh);
+  if (!S.source) return;
+  if (S.settings.markers && !S.settings.burnHud) drawMarkers(hctx, k, ox, oy, now, 1);
+  if (S.source === 'camera' && !S.tracks.length) {
+    const cx = sw / 2, cy = sh * 0.45, r = 26;
+    hctx.strokeStyle = 'rgba(63,214,232,.5)'; hctx.lineWidth = 1;
+    hctx.beginPath(); hctx.moveTo(cx - r - 10, cy); hctx.lineTo(cx - r + 6, cy); hctx.moveTo(cx + r - 6, cy); hctx.lineTo(cx + r + 10, cy);
+    hctx.moveTo(cx, cy - r - 10); hctx.lineTo(cx, cy - r + 6); hctx.moveTo(cx, cy + r - 6); hctx.lineTo(cx, cy + r + 10); hctx.stroke();
+    hctx.beginPath(); hctx.arc(cx, cy, r, 0, Math.PI * 2); hctx.setLineDash([2, 4]); hctx.stroke(); hctx.setLineDash([]);
+    if (reduceMotion || Math.floor(now / 600) % 2 === 0) {
+      hctx.fillStyle = 'rgba(63,214,232,.75)'; hctx.font = '600 10px "Chakra Petch", ui-monospace, monospace'; hctx.textAlign = 'center';
+      hctx.fillText('SEARCHING', cx, cy + r + 24); hctx.textAlign = 'start';
+    }
+  }
+}
+
+/* ---------------- live camera ---------------- */
+const hasRVFC = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
+let camLoopId = 0;
+async function startCamera() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw Object.assign(new Error('unsupported'), { name: 'NotSupportedError' });
+  stopCamera();
+  setLog('Camera', '接続中…', 'WAIT', 'wait');
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: S.facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, audio: false,
+  });
+  S.stream = stream; cam.srcObject = stream;
+  try { await cam.play(); } catch (e) {}
+  if (!cam.videoWidth) await once(cam, 'loadedmetadata');
+  S.source = 'camera'; S.mirror = S.facing === 'user'; S.fit = 'cover'; S.tracks = []; S.srcScale = 1;
+  $('#empty').hidden = true;
+  ensureSize(cam.videoWidth, cam.videoHeight); layout();
+  getDetector(currentRange()).catch(() => {});
+  const label = stream.getVideoTracks()[0]?.label || '';
+  setLog('Camera', (S.facing === 'user' ? '前面' : '背面') + `  ${cam.videoWidth}×${cam.videoHeight}` + (label ? `  ${label.slice(0, 28)}` : ''), 'OK', 'ok');
+  setStatus('live', 'LIVE');
+  updateShutter();
+  try {
+    const devs = await navigator.mediaDevices.enumerateDevices();
+    const n = devs.filter(d => d.kind === 'videoinput').length;
+    $('#flipBtn').parentElement.style.visibility = n > 1 || coarse ? 'visible' : 'hidden';
+  } catch (e) {}
+  const id = ++camLoopId; S.lastFrameAt = performance.now();
+  const step = () => {
+    if (id !== camLoopId || S.source !== 'camera') return;
+    camFrame();
+    if (hasRVFC && !S.rvfcBroken) cam.requestVideoFrameCallback(step); else requestAnimationFrame(step);
+  };
+  step();
+  // watchdog: if frame callbacks stall, fall back to rAF
+  setTimeout(() => { if (id === camLoopId && S.source === 'camera' && performance.now() - S.lastFrameAt > 900) { S.rvfcBroken = true; requestAnimationFrame(step); } }, 1500);
+}
+function stopCamera() {
+  camLoopId++;
+  if (S.stream) { S.stream.getTracks().forEach(t => t.stop()); S.stream = null; }
+  cam.srcObject = null;
+}
+let lastProc = 0;
+function camFrame() {
+  const now = performance.now();
+  if (!S.rvfcBroken && !hasRVFC && now - lastProc < 30) return;
+  if (S.rvfcBroken && now - lastProc < 30) return;
+  lastProc = now; S.lastFrameAt = now;
+  if (!cam.videoWidth || cam.readyState < 2) return;
+  ensureSize(cam.videoWidth, cam.videoHeight);
+  const det = S.det[currentRange()];
+  if (det && !S.switching) {
+    const t0 = performance.now();
+    const obs = detect(det, cam).map(d => toObs(d, S.mirror, 1));
+    S.lat = S.lat ? S.lat * 0.85 + (performance.now() - t0) * 0.15 : performance.now() - t0;
+    updateTracks(obs);
+  } else { if (!det) getDetector(currentRange()).catch(() => {}); ageTracks(now); }
+  renderFrame(cam, S.mirror, now);
+  drawHud(now);
+  S.frames++;
+  if (S.rec) {
+    const el = (now - S.rec.started) / 1000; $('#rectime').textContent = fmtTime(el); setStatus('rec', 'REC ' + fmtTime(el));
+    if (el >= MAX_REC_SEC) { stopRec(); toast(`録画は最長${MAX_REC_SEC}秒です`); }
+  }
+}
+
+/* ---------------- capture ---------------- */
+function pickMime() {
+  if (!window.MediaRecorder) return null;
+  const c = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+  for (const m of c) { try { if (MediaRecorder.isTypeSupported(m)) return m; } catch (e) {} }
+  return '';
+}
+function makeRecorder(tracks) {
+  const mime = pickMime();
+  if (mime === null || !out.captureStream) return null;
+  const stream = new MediaStream(tracks);
+  let rec;
+  try { rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 6_000_000 } : { videoBitsPerSecond: 6_000_000 }); }
+  catch (e) { rec = new MediaRecorder(stream); }
+  return rec;
+}
+function capturePhoto() {
+  const f = $('#flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
+  out.toBlob(b => { if (b) showResult({ kind: 'photo', blob: b }); else toast('写真を書き出せませんでした', true); }, 'image/jpeg', 0.92);
+}
+async function startRec() {
+  if (S.rec) return;
+  if (!window.MediaRecorder || !out.captureStream) { toast('このブラウザは録画に対応していません', true); return; }
+  const vs = out.captureStream(30);
+  const tracks = [...vs.getVideoTracks()];
+  if (S.settings.audio) {
+    try { S.micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); tracks.push(...S.micStream.getAudioTracks()); }
+    catch (e) { toast('マイクを使えないため、音声なしで録画します', true); }
+  }
+  const rec = makeRecorder(tracks);
+  if (!rec) { toast('このブラウザは録画に対応していません', true); return; }
+  const chunks = [];
+  rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  const started = performance.now();
+  S.rec = { rec, started };
+  rec.onstop = () => {
+    const type = (rec.mimeType || 'video/webm').split(';')[0];
+    const blob = new Blob(chunks, { type });
+    vs.getTracks().forEach(t => t.stop());
+    if (S.micStream) { S.micStream.getTracks().forEach(t => t.stop()); S.micStream = null; }
+    const dur = (performance.now() - started) / 1000;
+    S.rec = null; setRecUI(false);
+    if (blob.size) showResult({ kind: 'video', blob, dur }); else toast('録画データが空でした。もう一度お試しください', true);
+  };
+  rec.start(1000);
+  setRecUI(true);
+}
+function stopRec() { if (S.rec && S.rec.rec.state !== 'inactive') S.rec.rec.stop(); }
+function setRecUI(on) {
+  document.body.classList.toggle('rec', on);
+  $('#rectime').hidden = !on; $('#rectime').textContent = '00:00';
+  $('#modePhoto').disabled = on; $('#modeVideo').disabled = on; $('#flipBtn').disabled = on; $('#maskBtn').disabled = on;
+  $('#shutter').setAttribute('aria-label', on ? '録画を止める' : '撮影');
+  if (!on) setStatus(S.source === 'camera' ? 'live' : 'standby', S.source === 'camera' ? 'LIVE' : 'FILE');
+}
+
+/* ---------------- result & saving ---------------- */
+function showResult({ kind, blob, dur }) {
+  if (S.result && S.result.url) URL.revokeObjectURL(S.result.url);
+  const ext = kind === 'photo' ? 'jpg' : (blob.type.includes('mp4') ? 'mp4' : 'webm');
+  const name = `overwrite_${stamp()}.${ext}`;
+  const url = URL.createObjectURL(blob);
+  S.result = { kind, blob, name, url };
+  const media = $('#media'); media.innerHTML = '';
+  if (kind === 'photo') { const img = new Image(); img.alt = '撮影した写真'; img.src = url; media.append(img); }
+  else { const v = document.createElement('video'); v.src = url; v.controls = true; v.playsInline = true; v.loop = true; media.append(v); }
+  $('#rTitle').textContent = kind === 'photo' ? 'PHOTO CAPTURED' : 'VIDEO CAPTURED';
+  $('#rMeta').textContent = `${W}×${H} · ${ext.toUpperCase()} · ${fmtBytes(blob.size)}` + (dur ? ` · ${dur.toFixed(1)} s` : '');
+  let canShare = false;
+  try { canShare = !inFrame && !!navigator.canShare && navigator.canShare({ files: [new File([blob], name, { type: blob.type })] }); } catch (e) {}
+  $('#shareBtn').hidden = !canShare;
+  $('#result').hidden = false;
+}
+function closeResult() {
+  const v = $('#media video'); if (v) v.pause();
+  $('#result').hidden = true;
+}
+async function getDownloads() {
+  if (S.downloads) return S.downloads;
+  try { if (window.claude && typeof window.claude.use === 'function') S.downloads = await window.claude.use('downloads'); } catch (e) {}
+  return S.downloads;
+}
+async function saveResult() {
+  const r = S.result; if (!r) return;
+  const dl = inFrame ? await getDownloads() : null;
+  if (dl) {
+    try { await dl.save({ filename: r.name, data: r.blob }); toast('保存しました'); return; }
+    catch (e) {
+      const c = e && e.code;
+      if (c === 'declined') return;
+      if (c === 'rate_limited') { toast('保存の確認が開いています。少し待ってからもう一度押してください'); return; }
+      if (c === 'rejected_extension' || c === 'extension_not_enabled') { toast('この形式はここでは保存できません', true); return; }
+    }
+  }
+  if (coarse && !inFrame) {
+    const file = new File([r.blob], r.name, { type: r.blob.type });
+    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; } }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = r.url; a.download = r.name; document.body.append(a); a.click(); a.remove();
+  if (inFrame) toast('この画面では保存できない場合があります。ブラウザで直接開くと確実です', true);
+}
+async function shareResult() {
+  const r = S.result; if (!r) return;
+  try { await navigator.share({ files: [new File([r.blob], r.name, { type: r.blob.type })] }); }
+  catch (e) { if (e.name !== 'AbortError') toast('共有できませんでした', true); }
+}
+
+/* ---------------- file mode ---------------- */
+function enterFileMode() {
+  stopRec(); stopCamera();
+  S.source = 'file'; S.fit = 'contain'; S.tracks = [];
+  setStatus('standby', 'FILE');
+  $('#empty').hidden = !!W && S.hadFile; if (!S.hadFile) { W = H = 0; out.width = 16; out.height = 9; octx.fillStyle = '#000'; octx.fillRect(0, 0, 16, 9); }
+  $('#flipBtn').parentElement.style.visibility = 'hidden';
+  setLog('Camera', 'ファイル入力', '--');
+  updateShutter(); layout();
+}
+function fileToImage(blob) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(blob), img = new Image();
+    img.onload = () => { res(img); setTimeout(() => URL.revokeObjectURL(url), 2000); };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('decode')); };
+    img.src = url;
+  });
+}
+async function processPhoto(file) {
+  setStatus('busy', 'ANALYZING');
+  try {
+    const img = await fileToImage(file);
+    const sc = Math.min(1, 2400 / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.round(img.naturalWidth * sc), h = Math.round(img.naturalHeight * sc);
+    const src = document.createElement('canvas'); src.width = w; src.height = h; src.getContext('2d').drawImage(img, 0, 0, w, h);
+    S.fit = 'contain'; ensureSize(w, h); layout();
+    const dets = [];
+    for (const range of ['full', 'short']) { try { const d = await getDetector(range); dets.push(...detect(d, src).map(x => toObs(x, false, 1))); } catch (e) {} }
+    S.tracks = []; updateTracks(dedupe(dets), true);
+    renderFrame(src, false); drawHud(performance.now());
+    S.hadFile = true; $('#empty').hidden = true;
+    setStatus('standby', 'FILE');
+    if (!S.tracks.length) { toast('顔が見つかりませんでした。顔が大きめに写った写真で試してください', true); return; }
+    out.toBlob(b => b && showResult({ kind: 'photo', blob: b }), 'image/jpeg', 0.92);
+  } catch (e) { console.error(e); setStatus('standby', 'FILE'); toast('画像を読み込めませんでした', true); }
+}
+async function prepareVideo(file) {
+  cancelProc(true);
+  const url = URL.createObjectURL(file);
+  fvid.src = url; fvid.muted = true; fvid.playsInline = true;
+  try { await once(fvid, 'loadedmetadata'); }
+  catch (e) { URL.revokeObjectURL(url); toast('この動画は読み込めませんでした', true); return; }
+  const vw = fvid.videoWidth, vh = fvid.videoHeight, dur = fvid.duration;
+  if (!vw || !vh) { toast('映像トラックのない動画です', true); return; }
+  S.proc = { url, dur, state: 'ready' };
+  const sc = Math.min(1, 1280 / Math.max(vw, vh));
+  S.fit = 'contain'; ensureSize(Math.round(vw * sc), Math.round(vh * sc)); S.srcScale = W / vw; layout();
+  try { fvid.currentTime = 0.05; await once(fvid, 'seeked'); renderFrame(fvid, false); } catch (e) {}
+  $('#empty').hidden = true; S.hadFile = true;
+  $('#procTitle').textContent = 'VIDEO INPUT';
+  $('#procText').textContent = `${vw}×${vh}・${isFinite(dur) ? dur.toFixed(1) + '秒' : '長さ不明'}。再生しながら顔を検出して書き出すため、動画の長さと同じ時間がかかります。`;
+  $('#procBar').style.width = '0%';
+  $('#procTime').textContent = `0.0 / ${isFinite(dur) ? dur.toFixed(1) : '--'} s`;
+  $('#procFaces').textContent = 'TGT 00';
+  $('#procStart').hidden = false; $('#procStart').disabled = false;
+  $('#proc').hidden = false;
+}
+async function runVideo() {
+  const P = S.proc; if (!P || P.state !== 'ready') return;
+  P.state = 'running'; $('#procStart').disabled = true; $('#procStart').hidden = true;
+  $('#procTitle').textContent = 'PROCESSING';
+  setStatus('busy', 'PROCESS');
+  let audioTracks = [];
+  if (S.settings.audio) {
+    try {
+      S.ac = S.ac || new (window.AudioContext || window.webkitAudioContext)();
+      await S.ac.resume();
+      if (!S.fvNode) S.fvNode = S.ac.createMediaElementSource(fvid);
+      try { S.fvNode.disconnect(); } catch (e) {}
+      const dest = S.ac.createMediaStreamDestination(); S.fvNode.connect(dest);
+      audioTracks = dest.stream.getAudioTracks(); fvid.muted = false;
+    } catch (e) { console.warn(e); fvid.muted = true; }
+  }
+  let det;
+  try { det = await getDetector('full'); } catch (e) { toast('顔認識エンジンが使えません', true); cancelProc(); return; }
+  const vs = out.captureStream(30);
+  const rec = makeRecorder([...vs.getVideoTracks(), ...audioTracks]);
+  if (!rec) { toast('このブラウザは録画に対応していません', true); cancelProc(); return; }
+  const chunks = [];
+  rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  P.rec = rec; P.vs = vs;
+  rec.onstop = () => {
+    vs.getTracks().forEach(t => t.stop());
+    const canceled = P.state === 'canceled';
+    S.source = 'file'; setStatus('standby', 'FILE');
+    $('#proc').hidden = true;
+    if (canceled) return;
+    const blob = new Blob(chunks, { type: (rec.mimeType || 'video/webm').split(';')[0] });
+    P.state = 'done';
+    if (blob.size) showResult({ kind: 'video', blob, dur: fvid.duration }); else toast('書き出しに失敗しました', true);
+  };
+  S.source = 'filevideo'; S.tracks = [];
+  fvid.currentTime = 0;
+  try { await once(fvid, 'seeked'); } catch (e) {}
+  rec.start(1000);
+  const frame = () => {
+    if (S.source !== 'filevideo' || P.state !== 'running') return;
+    if (fvid.readyState >= 2) {
+      const obs = detect(det, fvid).map(d => toObs(d, false, S.srcScale));
+      updateTracks(obs);
+      const now = performance.now();
+      renderFrame(fvid, false, now); drawHud(now);
+      const d = isFinite(fvid.duration) ? fvid.duration : 0;
+      $('#procBar').style.width = d ? `${Math.min(100, fvid.currentTime / d * 100)}%` : '0%';
+      $('#procTime').textContent = `${fvid.currentTime.toFixed(1)} / ${d ? d.toFixed(1) : '--'} s`;
+      $('#procFaces').textContent = 'TGT ' + pad2(S.tracks.length);
+      S.frames++;
+    }
+    if (!fvid.ended) { if (hasRVFC) fvid.requestVideoFrameCallback(frame); else requestAnimationFrame(frame); }
+  };
+  fvid.onended = () => { if (P.state === 'running' && rec.state !== 'inactive') rec.stop(); };
+  try { await fvid.play(); }
+  catch (e) {
+    fvid.muted = true;
+    try { await fvid.play(); } catch (e2) { toast('動画を再生できませんでした', true); P.state = 'canceled'; rec.stop(); return; }
+  }
+  frame();
+}
+function cancelProc(silent) {
+  const P = S.proc;
+  if (P) {
+    if (P.state === 'running') { P.state = 'canceled'; fvid.pause(); if (P.rec && P.rec.state !== 'inactive') P.rec.stop(); }
+    else P.state = 'canceled';
+  }
+  $('#proc').hidden = true;
+  if (S.source === 'filevideo') S.source = 'file';
+  if (!silent) setStatus('standby', 'FILE');
+}
+
+/* ---------------- mask image ---------------- */
+function keyBackground(ctx, w, h) {
+  const id = ctx.getImageData(0, 0, w, h), d = id.data;
+  let transparent = 0, total = 0;
+  const border = [];
+  for (let x = 0; x < w; x++) { border.push(x, (h - 1) * w + x); }
+  for (let y = 1; y < h - 1; y++) { border.push(y * w, y * w + w - 1); }
+  for (const p of border) { total++; if (d[p * 4 + 3] < 200) transparent++; }
+  if (transparent / total > 0.25) return false; // already has transparency
+  const c0 = [0, w - 1, (h - 1) * w, h * w - 1].map(p => [d[p * 4], d[p * 4 + 1], d[p * 4 + 2]]);
+  const key = [0, 1, 2].map(i => Math.round(c0.reduce((s, c) => s + c[i], 0) / 4));
+  const T1 = 42, T2 = 120;
+  const dist = p => Math.max(Math.abs(d[p * 4] - key[0]), Math.abs(d[p * 4 + 1] - key[1]), Math.abs(d[p * 4 + 2] - key[2]));
+  const state = new Uint8Array(w * h); // 1 = removed, 2 = fringe
+  const q = new Int32Array(w * h); let qh = 0, qt = 0;
+  for (const p of border) if (!state[p] && dist(p) <= T1) { state[p] = 1; q[qt++] = p; }
+  while (qh < qt) {
+    const p = q[qh++], x = p % w, y = (p - x) / w;
+    if (x > 0 && !state[p - 1] && dist(p - 1) <= T1) { state[p - 1] = 1; q[qt++] = p - 1; }
+    if (x < w - 1 && !state[p + 1] && dist(p + 1) <= T1) { state[p + 1] = 1; q[qt++] = p + 1; }
+    if (y > 0 && !state[p - w] && dist(p - w) <= T1) { state[p - w] = 1; q[qt++] = p - w; }
+    if (y < h - 1 && !state[p + w] && dist(p + w) <= T1) { state[p + w] = 1; q[qt++] = p + w; }
+  }
+  if (qt < w * h * 0.02) return false; // background not uniform enough
+  for (let pass = 0; pass < 2; pass++) {
+    const mark = pass === 0 ? 1 : 2, next = [];
+    for (let p = 0; p < w * h; p++) {
+      if (state[p]) continue;
+      const x = p % w, y = (p - x) / w;
+      let adj = false;
+      for (let dy = -1; dy <= 1 && !adj; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        if (state[ny * w + nx] === mark) { adj = true; break; }
+      }
+      if (adj && dist(p) < T2) next.push(p);
+    }
+    for (const p of next) state[p] = 2;
+  }
+  for (let p = 0; p < w * h; p++) {
+    const i = p * 4;
+    if (state[p] === 1) d[i + 3] = 0;
+    else if (state[p] === 2) {
+      const a = Math.max(0.04, Math.min(1, (dist(p) - T1) / (T2 - T1)));
+      for (let c = 0; c < 3; c++) d[i + c] = Math.max(0, Math.min(255, Math.round((d[i + c] - (1 - a) * key[c]) / a)));
+      d[i + 3] = Math.round(d[i + 3] * a);
+    }
+  }
+  ctx.putImageData(id, 0, 0);
+  return true;
+}
+function trimAlpha(c) {
+  const x = c.getContext('2d', { willReadFrequently: true }), { width: w, height: h } = c, d = x.getImageData(0, 0, w, h).data;
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) if (d[(y * w + xx) * 4 + 3] > 10) { if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return c;
+  const pad = 2; x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(w - 1, x1 + pad); y1 = Math.min(h - 1, y1 + pad);
+  const o = document.createElement('canvas'); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1;
+  o.getContext('2d').drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
+  return o;
+}
+function rebuildMask() {
+  if (!S.maskRaw) { S.mask = null; drawThumbs(); return; }
+  const c = document.createElement('canvas'); c.width = S.maskRaw.width; c.height = S.maskRaw.height;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(S.maskRaw, 0, 0);
+  if (S.settings.keyBg) keyBackground(x, c.width, c.height);
+  S.mask = trimAlpha(c);
+  drawThumbs();
+}
+function drawThumbs() {
+  for (const id of ['maskThumb', 'maskPrev']) {
+    const c = $('#' + id), x = c.getContext('2d'); x.clearRect(0, 0, c.width, c.height);
+    if (S.mask) { const m = S.mask, k = Math.min(c.width / m.width, c.height / m.height); x.drawImage(m, (c.width - m.width * k) / 2, (c.height - m.height * k) / 2, m.width * k, m.height * k); }
+  }
+  $('#maskThumb').hidden = !S.mask; $('#maskPh').hidden = !!S.mask;
+  if (S.mask) setLog('Mask', `読込済み  ${S.mask.width}×${S.mask.height}`, 'OK', 'ok');
+  else setLog('Mask', '未設定（モザイクで代用）', '--', '');
+}
+async function setMask(blob, persist) {
+  try {
+    const img = await fileToImage(blob);
+    const sc = Math.min(1, 1024 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * sc); c.height = Math.round(img.naturalHeight * sc);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    S.maskRaw = c; rebuildMask();
+    if (persist) {
+      idbPut('mask', blob);
+      if (S.settings.overlay !== 'image') { S.settings.overlay = 'image'; saveSettings(); syncControls(); }
+      toast('マスク画像を設定しました');
+    }
+    if (S.source === 'file' && W && !S.proc) redrawStill();
+  } catch (e) { console.error(e); if (persist) toast('画像を読み込めませんでした', true); }
+}
+function redrawStill() { /* re-render last still result with new settings is not kept; nothing to do */ }
+
+/* ---------------- storage ---------------- */
+function idb() { return new Promise((res, rej) => { const r = indexedDB.open('overwrite', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+async function idbPut(k, v) { try { const db = await idb(); await new Promise((res, rej) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); } catch (e) {} }
+async function idbGet(k) { try { const db = await idb(); return await new Promise((res, rej) => { const r = db.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => res(r.result || null); r.onerror = () => rej(r.error); }); } catch (e) { return null; } }
+async function idbDel(k) { try { const db = await idb(); db.transaction('kv', 'readwrite').objectStore('kv').delete(k); } catch (e) {} }
+
+/* ---------------- controls ---------------- */
+const fmt = { scale: v => '×' + v.toFixed(2), offsetY: v => (v > 0 ? '+' : '') + v.toFixed(2), offsetX: v => (v > 0 ? '+' : '') + v.toFixed(2), smooth: v => v.toFixed(2), conf: v => v.toFixed(2) };
+function syncControls() {
+  const s = S.settings;
+  for (const k of ['scale', 'offsetY', 'offsetX', 'smooth', 'conf']) { $('#' + k).value = s[k]; $('#' + k + 'Out').textContent = fmt[k](s[k]); }
+  for (const k of ['follow', 'markers', 'burnHud', 'audio', 'keyBg']) $('#' + k).checked = !!s[k];
+  for (const r of document.querySelectorAll('input[name=overlay]')) r.checked = r.value === s.overlay;
+  for (const r of document.querySelectorAll('input[name=range]')) r.checked = r.value === s.range;
+}
+for (const k of ['scale', 'offsetY', 'offsetX', 'smooth', 'conf']) {
+  $('#' + k).addEventListener('input', e => {
+    const v = parseFloat(e.target.value); S.settings[k] = v; $('#' + k + 'Out').textContent = fmt[k](v); saveSettings();
+    if (k === 'conf') applyConf();
+  });
+}
+for (const k of ['follow', 'markers', 'burnHud', 'audio', 'keyBg']) {
+  $('#' + k).addEventListener('change', e => { S.settings[k] = e.target.checked; saveSettings(); if (k === 'keyBg') rebuildMask(); drawHud(performance.now()); });
+}
+for (const r of document.querySelectorAll('input[name=overlay]')) r.addEventListener('change', e => { S.settings.overlay = e.target.value; saveSettings(); if (e.target.value === 'image' && !S.mask) toast('マスク画像が未設定のため、モザイクで表示します'); });
+for (const r of document.querySelectorAll('input[name=range]')) r.addEventListener('change', e => { S.settings.range = e.target.value; saveSettings(); S.tracks = []; getDetector(currentRange()).catch(() => {}); });
+
+function setMode(m) {
+  if (S.rec) return;
+  S.mode = m;
+  $('#modePhoto').setAttribute('aria-pressed', m === 'photo'); $('#modeVideo').setAttribute('aria-pressed', m === 'video');
+  updateShutter();
+}
+function updateShutter() {
+  const sh = $('#shutter'), file = S.source === 'file';
+  sh.classList.toggle('video', S.mode === 'video'); sh.classList.toggle('file', file);
+  $('#flabel').hidden = !file;
+  $('#flabel').textContent = S.mode === 'video' ? 'VIDEO' : 'PHOTO';
+  sh.setAttribute('aria-label', file ? (S.mode === 'video' ? '動画ファイルを選ぶ' : '写真を選ぶ・撮る') : (S.mode === 'video' ? '録画を開始' : '撮影'));
+}
+$('#modePhoto').onclick = () => setMode('photo');
+$('#modeVideo').onclick = () => setMode('video');
+$('#shutter').onclick = () => {
+  if (S.source === 'camera') { if (S.mode === 'photo') capturePhoto(); else if (S.rec) stopRec(); else startRec(); }
+  else if (S.source === 'file') { (S.mode === 'photo' ? $('#photoInput') : $('#videoInput')).click(); }
+};
+$('#flipBtn').onclick = async () => {
+  if (S.source !== 'camera' || S.rec) return;
+  S.facing = S.facing === 'user' ? 'environment' : 'user';
+  try { await startCamera(); } catch (e) { S.facing = S.facing === 'user' ? 'environment' : 'user'; toast('カメラを切り替えられませんでした', true); try { await startCamera(); } catch (e2) {} }
+};
+$('#maskBtn').onclick = () => $('#maskInput').click();
+$('#bootMask').onclick = () => $('#maskInput').click();
+$('#pickMask').onclick = () => $('#maskInput').click();
+$('#clearMask').onclick = () => { S.maskRaw = null; S.mask = null; idbDel('mask'); drawThumbs(); toast('マスク画像を消去しました'); };
+$('#maskInput').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) setMask(f, true); };
+$('#photoInput').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) processPhoto(f); };
+$('#videoInput').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) prepareVideo(f); };
+$('#procStart').onclick = () => runVideo();
+$('#procCancel').onclick = () => cancelProc();
+$('#openParams').onclick = () => { $('#params').hidden = false; $('#closeParams').focus(); };
+$('#closeParams').onclick = () => { $('#params').hidden = true; };
+$('#params').addEventListener('click', e => { if (e.target.id === 'params') $('#params').hidden = true; });
+$('#resetParams').onclick = () => { S.settings = { ...DEFAULTS }; saveSettings(); syncControls(); rebuildMask(); applyConf(); toast('設定を初期値に戻しました'); };
+$('#toFile').onclick = () => { $('#params').hidden = true; enterFileMode(); };
+$('#toCamera').onclick = async () => { $('#params').hidden = true; await bootCamera(); };
+$('#saveBtn').onclick = () => saveResult();
+$('#shareBtn').onclick = () => shareResult();
+$('#discardBtn').onclick = () => closeResult();
+addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('#result').hidden) closeResult(); else if (!$('#params').hidden) $('#params').hidden = true; } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && S.rec) stopRec(); });
+
+async function bootCamera() {
+  try {
+    await startCamera();
+    $('#boot').hidden = true; stopBootBg();
+    if (!S.mask && S.settings.overlay === 'image') toast('マスク画像が未設定のため、顔をモザイクで隠しています。左下のMASKから画像を選べます');
+  } catch (e) {
+    console.warn(e);
+    const name = e && e.name;
+    let msg;
+    if (name === 'NotAllowedError' || name === 'SecurityError') msg = inFrame
+      ? 'この表示画面ではカメラの使用が許可されていません。写真・動画ファイルから作るか、ブラウザで直接このページを開いてください。'
+      : 'カメラの使用が許可されていません。ブラウザの設定でカメラを許可してから、もう一度押してください。';
+    else if (name === 'NotFoundError' || name === 'OverconstrainedError') msg = '使えるカメラが見つかりませんでした。';
+    else if (name === 'NotReadableError') msg = 'カメラを他のアプリが使用中です。閉じてからもう一度押してください。';
+    else msg = 'カメラを起動できませんでした（' + (name || 'Error') + '）。写真・動画ファイルからは作れます。';
+    setLog('Camera', '接続できません', 'NG', 'ng');
+    if (!$('#boot').hidden) showCamNote(msg); else { toast(msg, true); enterFileMode(); }
+    S.source = S.source === 'camera' ? null : S.source;
+  }
+}
+$('#bootCam').onclick = () => bootCamera();
+$('#bootFile').onclick = () => { $('#boot').hidden = true; stopBootBg(); enterFileMode(); };
+
+/* ---------------- status ticker ---------------- */
+let lastTick = performance.now();
+setInterval(() => {
+  const now = performance.now(), dt = (now - lastTick) / 1000; lastTick = now;
+  S.fps = S.frames / dt; S.frames = 0;
+  const live = S.source === 'camera' || S.source === 'filevideo';
+  $('#mFps').textContent = live ? Math.round(S.fps) : '--';
+  $('#mLat').textContent = live && S.lat ? S.lat.toFixed(0) : '--';
+  $('#rTgt').textContent = pad2(S.tracks.length);
+  $('#rSrc').textContent = S.source === 'camera' ? (S.facing === 'user' ? 'CAM-FRONT' : 'CAM-REAR') : S.source ? 'FILE' : '—';
+  $('#rMdl').textContent = S.engineReady ? (S.source === 'file' ? 'BF-SHORT+FULL' : currentRange() === 'short' ? 'BF-SHORT' : 'BF-FULL') : '—';
+  $('#rDlg').textContent = S.engineReady ? S.delegate : '—';
+  $('#rRes').textContent = W ? `${W}×${H}` : '—';
+}, 500);
+
+/* ---------------- boot background ---------------- */
+let bootRaf = 0;
+function startBootBg() {
+  const c = $('#bootbg'), x = c.getContext('2d');
+  const R = 17, hx = R * Math.sqrt(3), hy = R * 1.5;
+  let w = 0, h = 0;
+  const size = () => { const dpr = Math.min(2, devicePixelRatio || 1); w = c.clientWidth; h = c.clientHeight; c.width = w * dpr; c.height = h * dpr; x.setTransform(dpr, 0, 0, dpr, 0, 0); };
+  size(); addEventListener('resize', size);
+  const lit = [];
+  const hex = (cx, cy, r) => { x.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 3 * i + Math.PI / 6, px = cx + r * Math.cos(a), py = cy + r * Math.sin(a); i ? x.lineTo(px, py) : x.moveTo(px, py); } x.closePath(); };
+  const draw = t => {
+    x.clearRect(0, 0, w, h);
+    const sweep = reduceMotion ? h * 0.35 : (t / 28) % (h + 240) - 120;
+    for (let row = 0, cy = 0; cy < h + R; row++, cy += hy) {
+      for (let cx = (row % 2) * hx / 2; cx < w + R; cx += hx) {
+        const d = Math.abs(cy - sweep), a = 0.045 + Math.max(0, 1 - d / 140) * 0.16;
+        x.strokeStyle = `rgba(63,214,232,${a.toFixed(3)})`; x.lineWidth = 1; hex(cx, cy, R - 1); x.stroke();
+      }
+    }
+    if (!reduceMotion && Math.random() < 0.08) { const row = Math.floor(Math.random() * (h / hy)), col = Math.floor(Math.random() * (w / hx)); lit.push({ cx: col * hx + (row % 2) * hx / 2, cy: row * hy, t }); }
+    for (let i = lit.length - 1; i >= 0; i--) {
+      const L = lit[i], age = (t - L.t) / 1400; if (age > 1) { lit.splice(i, 1); continue; }
+      x.fillStyle = `rgba(63,214,232,${(0.18 * (1 - age)).toFixed(3)})`; hex(L.cx, L.cy, R - 2); x.fill();
+    }
+    const g = x.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.2, w / 2, h / 2, Math.max(w, h) * 0.75);
+    g.addColorStop(0, 'rgba(3,7,11,0)'); g.addColorStop(1, 'rgba(3,7,11,.92)'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+    if (!reduceMotion && !$('#boot').hidden) bootRaf = requestAnimationFrame(draw);
+  };
+  bootRaf = requestAnimationFrame(draw);
+}
+function stopBootBg() { cancelAnimationFrame(bootRaf); }
+
+/* ---------------- start ---------------- */
+syncControls();
+updateShutter();
+layout();
+startBootBg();
+idbGet('mask').then(b => { if (b) setMask(b, false); });
+setTimeout(() => getDownloads(), 0);
+initEngine();
+window.__ow = S;
+</script>
+</body>
+</html>

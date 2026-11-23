@@ -1,0 +1,15 @@
+Third-party components
+
+mp/vision_bundle.js, mp/vision_wasm_internal.js, mp/vision_wasm_internal.wasm
+  MediaPipe Tasks Vision 1.2.0 (npm: @mediapipe/tasks-vision)
+  Copyright Google LLC
+  Licensed under the Apache License, Version 2.0
+  https://github.com/google-ai-edge/mediapipe
+
+mp/face_short.model.js, mp/face_full.model.js
+  BlazeFace short-range / full-range face detection models
+  from npm: @mediapipe/face_detection 0.4.1646425229
+  Copyright Google LLC, licensed under the Apache License, Version 2.0
+  Modified: input normalization metadata added; stored as base64 in a JavaScript module.
+
+Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0
